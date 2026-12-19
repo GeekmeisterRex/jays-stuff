@@ -49,7 +49,7 @@ video bitrate, audio bitrate, duration, file size, and HDR, followed by English 
 | 7 | File size | `1.4 GiB` |
 | 8 | HDR | `HDR10`, `HDR10+`, `Dolby Vision, HDR10`, `HLG`, `No (SDR)` |
 | 9 | English subtitles (only when present) | `Yes, 1 English track: SRT`, `Yes, 2 English tracks: SRT, PGS (forced)` |
-| 10 | Chapters (only when present) | `Yes, 12 chapters` |
+| 10 | Chapters (only when there are 2 or more) | `Yes, 12 chapters` |
 
 ## How it works
 
@@ -90,8 +90,9 @@ line number keep working.
 - The subtitles line reports English subtitles only. It appears only when
   the file has at least one English subtitle track. Like the chapters line,
   it comes after the eight fixed lines, so those always keep their positions.
-- The chapters line appears only when the file has chapter marks. It shows
-  how many there are. MP4 files often store their chapters twice, and they
+- The chapters line appears only when the file has more than one chapter. A
+  single chapter just covers the whole video, so it is ignored. The line
+  shows how many chapters there are. MP4 files often store their chapters twice, and they
   are counted once.
 - Lines 9 and 10 are both optional, so a file gives 8, 9 or 10 lines. If
   only one of them is present, it is the 9th line. The label (`Subtitles:` or

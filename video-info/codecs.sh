@@ -31,7 +31,7 @@
 #                       "Yes, 2 English tracks: SRT, PGS (forced)".
 #                       Only printed when the file has English subtitles.
 #  10. Chapters         e.g. "Yes, 12 chapters". Only printed when the file
-#                       has chapter marks.
+#                       has more than one chapter.
 #   Lines 9 and 10 are optional, so a file has 8, 9 or 10 lines. When only
 #   one of them is present it comes 9th; the "Subtitles:"/"Chapters:" label,
 #   or in -p output the words "English" or "chapters", tell them apart.
@@ -356,20 +356,19 @@ subtitles_summary() {
 }
 
 # chapters_summary BEGIN END
-# Print e.g. "Yes, 12 chapters", or nothing when the file has no chapters
-# (or mediainfo gave values that aren't numbers), so the line is left out.
+# Print e.g. "Yes, 12 chapters", or nothing when the file has fewer than two
+# chapters (or mediainfo gave values that aren't numbers), so the line is
+# left out. A single chapter is ignored because it just spans the whole
+# video: some tools add one "Chapter 1" to every file, and it gives no way
+# to jump around.
 chapters_summary() {
     local b=${1:-} e=${2:-}
     [[ $b =~ ^[0-9]+$ && $e =~ ^[0-9]+$ ]] || return 0
     local n=$(( e - b ))
-    if (( n <= 0 )); then
+    if (( n <= 1 )); then
         return 0
     fi
-    if (( n == 1 )); then
-        echo "Yes, 1 chapter"
-    else
-        echo "Yes, $n chapters"
-    fi
+    echo "Yes, $n chapters"
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -566,15 +565,15 @@ out_chapters=$(chapters_summary "${ch_begin:-}" "${ch_end:-}")
 labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
 values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
 # The Subtitles line is added only when the file has English subtitles, and
-# the Chapters line below only when it has chapters. Both come after the
-# fixed lines, so leaving them out doesn't move lines 1-8. When only one is
+# the Chapters line below only when it has more than one chapter. Both come
+# after the fixed lines, so leaving them out doesn't move lines 1-8. When only one is
 # present it is the 9th line; a script reading `-p` output can tell which by
 # the words "English" or "chapters" in the value.
 if [[ -n $out_subs ]]; then
     labels+=("Subtitles")
     values+=("$out_subs")
 fi
-# Likewise the Chapters line, only when the file has chapter marks.
+# Likewise the Chapters line, only when the file has more than one chapter.
 if [[ -n $out_chapters ]]; then
     labels+=("Chapters")
     values+=("$out_chapters")
