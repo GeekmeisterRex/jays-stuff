@@ -2,8 +2,10 @@
 #
 # scan-videos.sh - run codecs.sh on every video file in the current directory.
 #
-# For each video file, prints its name in cyan, then the summary that
-# codecs.sh gives for it, then a blank line.
+# For each video file, prints its name in bright cyan, the folder it is in
+# (an absolute path) in yellow on the line below, then the summary that
+# codecs.sh gives for it, then a blank line. Without -r the folder is always
+# the current directory; with -r it is the subfolder holding the file.
 #
 # Usage:
 #   scan-videos.sh [-r] [-p]
@@ -17,7 +19,7 @@
 # (checked case-insensitively, so "MOVIE.MKV" counts). Files are listed in
 # name order.
 #
-# The name is printed in cyan only when output goes to a terminal, so the
+# Colours are used only when output goes to a terminal, so the
 # colour codes don't end up in files or pipes. Set NO_COLOR to turn the
 # colour off (https://no-color.org).
 #
@@ -61,12 +63,14 @@ script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 codecs=$script_dir/codecs.sh
 [[ -f $codecs ]] || { echo "error: codecs.sh not found in $script_dir" >&2; exit 3; }
 
-# Cyan when writing to a terminal and NO_COLOR is unset; plain otherwise.
+# ANSI colours when writing to a terminal and NO_COLOR is unset; plain otherwise.
 if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
-    cyan=$'\e[36m'
+    bright_cyan=$'\e[96m'
+    yellow=$'\e[33m'
     reset=$'\e[0m'
 else
-    cyan=""
+    bright_cyan=""
+    yellow=""
     reset=""
 fi
 
@@ -93,7 +97,12 @@ fi
 
 status=0
 for f in "${videos[@]}"; do
-    printf '%s%s%s\n' "$cyan" "${f#./}" "$reset"
+    # File name, then the absolute path of its folder. With -r, ${f%/*} is
+    # e.g. "./sub", so "${PWD}${dir#.}" gives "$PWD/sub"; without -r it is
+    # "." and the folder is just $PWD.
+    dir=${f%/*}
+    printf '%s%s%s\n' "$bright_cyan" "${f##*/}" "$reset"
+    printf '%s%s%s\n' "$yellow" "${PWD}${dir#.}" "$reset"
     # Don't stop the scan if one file fails; codecs.sh prints its own error.
     bash "$codecs" ${codecs_args[@]+"${codecs_args[@]}"} -- "$f" || status=1
     echo

@@ -92,7 +92,8 @@ line number keep working.
 ## Scanning a folder: scan-videos.sh
 
 `scan-videos.sh` runs `codecs.sh` on every video file in the current
-directory. It prints each file name in cyan, followed by its summary.
+directory. For each video it prints the file name in bright cyan, the folder
+it is in (as a full path) in yellow on the next line, and then its summary.
 
 ```sh
 cd ~/Videos
@@ -106,8 +107,8 @@ cd ~/Videos
   `VIDEO_EXTS` at the top of the script.
 - Keep `scan-videos.sh` in the same folder as `codecs.sh`. It looks for
   `codecs.sh` there.
-- The cyan colour is used only when the output goes to a terminal, so it
-  doesn't add colour codes to files or pipes. Setting `NO_COLOR` turns it off.
+- The colours are used only when the output goes to a terminal, so they
+  doesn't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
   found. It needs bash 4.4 or newer.
