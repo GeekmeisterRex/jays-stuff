@@ -54,8 +54,8 @@
 #
 # Design choices, in short:
 #   - mediainfo, not ffprobe: mediainfo is a small package that only reads
-#     files, and it reports things ffprobe doesn't name directly, such as
-#     the HDR format, the "default" audio flag and commercial names like
+#     files, and it names things ffprobe doesn't name directly, such as
+#     the HDR format ("Dolby Vision", "HDR10+") and commercial names like
 #     "Dolby TrueHD with Dolby Atmos".
 #   - mediainfo's --Inform templates, not its JSON or full text output: a
 #     template prints only the fields we ask for, in our order, one line per
