@@ -29,8 +29,12 @@
 #                       "Dolby Vision, HDR10", or "No (SDR)"
 #   9. Subtitles        English subtitles only, e.g.
 #                       "Yes, 2 English tracks: SRT, PGS (forced)".
-#                       Only printed when the file has English subtitles, so
-#                       a file without them gives 8 lines.
+#                       Only printed when the file has English subtitles.
+#  10. Chapters         e.g. "Yes, 12 chapters". Only printed when the file
+#                       has chapter marks.
+#   Lines 9 and 10 are optional, so a file has 8, 9 or 10 lines. When only
+#   one of them is present it comes 9th; the "Subtitles:"/"Chapters:" label,
+#   or in -p output the words "English" or "chapters", tell them apart.
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -167,6 +171,14 @@ mapfile -t audio < <(mi 'Audio;%Format%|%Format_Profile%|%Format_Commercial_IfAn
 # meant to be shown even when subtitles are off (e.g. for foreign-language
 # dialogue).
 mapfile -t subs < <(mi 'Text;%Format%|%Language%|%Language/String%|%Forced%\n' | sed '/^$/d')
+
+# Chapter marks. mediainfo puts chapters in a "Menu" section, with each
+# chapter as one entry; Chapters_Pos_Begin and Chapters_Pos_End are the
+# positions of the first entry and one past the last, so End - Begin is the
+# number of chapters. Only the first Menu is read (head -n1) because MP4
+# files often store the same chapters twice (a QuickTime chapter track and a
+# Nero "chpl" list), which mediainfo reports as two Menus.
+IFS='|' read -r ch_begin ch_end < <(mi 'Menu;%Chapters_Pos_Begin%|%Chapters_Pos_End%\n' | head -n1) || true
 
 if [[ -z ${v_fmt:-} && ${#audio[@]} -eq 0 ]]; then
     echo "error: '$file' has no audio or video tracks mediainfo recognises" >&2
@@ -341,6 +353,23 @@ subtitles_summary() {
         word=track
     fi
     echo "Yes, $n English $word: $list"
+}
+
+# chapters_summary BEGIN END
+# Print e.g. "Yes, 12 chapters", or nothing when the file has no chapters
+# (or mediainfo gave values that aren't numbers), so the line is left out.
+chapters_summary() {
+    local b=${1:-} e=${2:-}
+    [[ $b =~ ^[0-9]+$ && $e =~ ^[0-9]+$ ]] || return 0
+    local n=$(( e - b ))
+    if (( n <= 0 )); then
+        return 0
+    fi
+    if (( n == 1 )); then
+        echo "Yes, 1 chapter"
+    else
+        echo "Yes, $n chapters"
+    fi
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -525,6 +554,7 @@ fi
 out_dur=$(duration "${g_dur:-}")
 out_size=$(filesize "${g_size:-}")
 out_subs=$(subtitles_summary)
+out_chapters=$(chapters_summary "${ch_begin:-}" "${ch_end:-}")
 
 # ----------------------------------------------------------------------------
 # Print
@@ -541,6 +571,11 @@ values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" 
 if [[ -n $out_subs ]]; then
     labels+=("Subtitles")
     values+=("$out_subs")
+fi
+# Likewise the Chapters line, only when the file has chapter marks.
+if [[ -n $out_chapters ]]; then
+    labels+=("Chapters")
+    values+=("$out_chapters")
 fi
 for i in "${!values[@]}"; do
     if (( plain )); then
