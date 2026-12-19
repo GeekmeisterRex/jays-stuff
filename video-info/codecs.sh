@@ -28,7 +28,8 @@
 #   8. HDR              e.g. HDR10, HDR10+, Dolby Vision, HLG,
 #                       "Dolby Vision, HDR10", or "No (SDR)"
 #   9. Subtitles        e.g. "Yes, 2 tracks: English (SRT), French (SRT, forced)"
-#                       or "No"
+#                       Only printed when the file has subtitles, so a file
+#                       without them gives 8 lines.
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -296,8 +297,9 @@ subtitle_format() {
 }
 
 # subtitles_summary
-# Describe the subtitle tracks in $subs: "No", or e.g.
-# "Yes, 2 tracks: English (SRT), French (SRT, forced)".
+# Describe the subtitle tracks in $subs, e.g.
+# "Yes, 2 tracks: English (SRT), French (SRT, forced)", or print nothing if
+# there are none.
 # Each track is named by language, with its format and a "forced" note in
 # brackets; a track with no language tag is shown by its format alone.
 # Listing the tracks, rather than only "Yes", answers the question people
@@ -306,8 +308,7 @@ subtitle_format() {
 subtitles_summary() {
     local n=${#subs[@]}
     if (( n == 0 )); then
-        echo "No"
-        return
+        return    # no subtitles: print nothing, and the line is left out
     fi
     local list="" t fmt lang forced desc
     for t in "${subs[@]}"; do
@@ -518,8 +519,15 @@ out_subs=$(subtitles_summary)
 # labels and values are parallel arrays: labels[i] names values[i]. To add an
 # output line, add an entry to both. New lines go at the end so scripts that
 # read `-p` output by line number keep working.
-labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR" "Subtitles")
-values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr" "$out_subs")
+labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
+values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
+# The Subtitles line is added only when the file has subtitles. It is the last
+# line, so leaving it out doesn't move any of the lines above; a script that
+# reads `-p` output can treat a missing 9th line as "no subtitles".
+if [[ -n $out_subs ]]; then
+    labels+=("Subtitles")
+    values+=("$out_subs")
+fi
 for i in "${!values[@]}"; do
     if (( plain )); then
         echo "${values[i]}"

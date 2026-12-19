@@ -33,7 +33,7 @@ Subtitles:     Yes, 2 tracks: English (SRT), French (SRT, forced)
 ```
 
 The lines always appear in this order: video codec, audio codec, resolution,
-video bitrate, audio bitrate, duration, file size, HDR, and subtitles.
+video bitrate, audio bitrate, duration, file size, and HDR, followed by subtitles when the file has any.
 
 ## Output
 
@@ -47,7 +47,7 @@ video bitrate, audio bitrate, duration, file size, HDR, and subtitles.
 | 6 | Duration (H:MM:SS) | `1:42:07` |
 | 7 | File size | `1.4 GiB` |
 | 8 | HDR | `HDR10`, `HDR10+`, `Dolby Vision, HDR10`, `HLG`, `No (SDR)` |
-| 9 | Subtitles | `No`, `Yes, 1 track: Spanish (MP4 Timed Text)`, `Yes, 2 tracks: English (SRT), French (SRT, forced)` |
+| 9 | Subtitles (only when present) | `Yes, 1 track: Spanish (MP4 Timed Text)`, `Yes, 2 tracks: English (SRT), French (SRT, forced)` |
 
 ## How it works
 
@@ -84,6 +84,9 @@ line number keep working.
   from their dynamic metadata. Dolby Vision with a fallback layer is shown as,
   for example, `Dolby Vision, HDR10`. `HDR (PQ)` means PQ video with no HDR10
   metadata, and `No (SDR)` means standard dynamic range.
+- The subtitles line appears only when the file has subtitles, so a file
+  without them gives eight lines. It is always last, so the other lines keep
+  their positions.
 - The subtitles line counts the subtitle tracks stored in the file and lists
   each one by language, format and whether it is forced. A track with no
   language tag is shown by its format alone. Closed captions carried in the
