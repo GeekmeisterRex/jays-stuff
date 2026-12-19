@@ -104,11 +104,15 @@ cd ~/Videos
 
 - A file counts as a video by its extension (`mp4`, `mkv`, `avi`, `mov`,
   `webm`, `ts`, `m2ts`, `vob` and others, in any letter case). The list is
-  `VIDEO_EXTS` at the top of the script.
+  `VIDEO_EXTS` at the top of the script. Symbolic links to video files are
+  included. With `-r`, links to folders are not followed.
 - Keep `scan-videos.sh` in the same folder as `codecs.sh`. It looks for
   `codecs.sh` there.
+- A name that contains a control character, such as a newline, is shown in
+  bash quoting, for example `$'new\nline.mkv'`, so that it stays on one line.
 - The colours are used only when the output goes to a terminal, so they
   don't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
-  found. It needs bash 4.4 or newer.
+  found, or when `-r` meets a folder it can't read. In that case `find`
+  prints a "Permission denied" message for it. It needs bash 4.4 or newer.
