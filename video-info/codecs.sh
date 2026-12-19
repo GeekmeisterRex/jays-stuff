@@ -238,12 +238,24 @@ video_name() {
         VVC)             echo "H.266 (VVC)" ;;
         "MPEG Video")    # mediainfo reports both MPEG-1 and MPEG-2 this way
                          case $2 in *1*) echo "MPEG-1" ;; *) echo "MPEG-2" ;; esac ;;
-        "MPEG-4 Visual") # Add the DivX/Xvid hint when there is one, e.g. "MPEG-4 Part 2 (DivX)".
+        "MPEG-4 Visual") # Microsoft's early MPEG-4 codecs (FourCC MPG4/MP41, MP42,
+                         # MP43) are not real MPEG-4 Part 2 and don't play in
+                         # MPEG-4 players, but mediainfo reports them as
+                         # "MPEG-4 Visual" too, so they are told apart by FourCC.
+                         # DIV3 (DivX 3) is a hacked MP43, but is named DivX
+                         # below because that is what people call it.
+                         case ${3^^} in
+                             MPG4|MP41) echo "MS MPEG-4 v1"; return ;;
+                             MP42)      echo "MS MPEG-4 v2"; return ;;
+                             MP43)      echo "MS MPEG-4 v3"; return ;;
+                         esac
+                         # Add the DivX/Xvid hint when there is one, e.g. "MPEG-4 Part 2 (DivX)".
                          # ${flavour:+ ($flavour)} expands to " (DivX)" when flavour
                          # is set and to nothing when it is empty.
                          local flavour
                          flavour=$(mpeg4_flavour "$3" "$4" "$5")
                          echo "MPEG-4 Part 2${flavour:+ ($flavour)}" ;;
+        JPEG)            echo "Motion JPEG" ;;     # mediainfo's name for MJPEG video
         *)               echo "$1" ;;              # VP8, VP9, AV1, ProRes, ... are already common names
     esac
 }

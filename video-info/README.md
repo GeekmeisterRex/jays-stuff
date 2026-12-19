@@ -95,6 +95,10 @@ line number keep working.
   for example `MPEG-4 Part 2 (DivX)`. The hint comes from the encoder library
   recorded in the stream, or from the AVI FourCC (`DIVX`, `DX50`, `DIV3`, and
   so on, or `XVID`).
+- Microsoft's early MPEG-4 codecs (FourCC `MP41`, `MP42`, `MP43`) are shown
+  as `MS MPEG-4 v1`, `v2` or `v3`, because they are not real MPEG-4 Part 2
+  and many players that handle MPEG-4 can't play them. Motion JPEG video is
+  shown as `Motion JPEG`.
 - The file size is shown in binary units (KiB, MiB, GiB), like `ls -lh`.
 - The resolution is named from both the width and the height, so cropped
   widescreen video (such as 1920x800) is still reported as 1080p. Interlaced
@@ -240,6 +244,7 @@ the other `find-*.sh` scripts.
 cd ~/Videos
 /path/to/video-info/find-janky-codecs.sh          # this folder
 /path/to/video-info/find-janky-codecs.sh -r       # include subfolders
+/path/to/video-info/find-janky-codecs.sh -c | less -R   # keep the colour when paging
 /path/to/video-info/find-janky-codecs.sh -r | cut -f2 | sort | uniq -c   # count by codec
 /path/to/video-info/find-janky-codecs.sh -r -0 | xargs -0 du -ch          # total size
 ```
