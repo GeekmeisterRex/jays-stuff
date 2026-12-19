@@ -8,11 +8,14 @@
 # the current directory; with -r it is the subfolder holding the file.
 #
 # Usage:
-#   scan-videos.sh [-r] [-p]
+#   scan-videos.sh [-r] [-p] [-c]
 #
 # Options:
 #   -r   Also look in subdirectories (recursive).
 #   -p   Passed on to codecs.sh: print only values, without labels.
+#   -c   Always use colour, even when the output is not a terminal (e.g.
+#        when piping into `less -R`). CLICOLOR_FORCE=1 or FORCE_COLOR=1 in
+#        the environment do the same.
 #   -h   Show usage.
 #
 # A file counts as a video when its extension is one of VIDEO_EXTS below
@@ -21,8 +24,9 @@
 # folders are not followed with -r.
 #
 # Colours are used only when output goes to a terminal, so the
-# colour codes don't end up in files or pipes. Set NO_COLOR to turn the
-# colour off (https://no-color.org).
+# colour codes don't end up in files or pipes. Use -c to get colour anyway.
+# Set NO_COLOR to turn the colour off (https://no-color.org); TERM=dumb also
+# turns it off. These rules are the same in find-hevc.sh.
 #
 # codecs.sh is looked up in the same directory as this script, so the two
 # files must be kept together.
@@ -34,7 +38,8 @@
 #   2  bad command-line usage
 #   3  codecs.sh could not be found next to this script
 #
-# Requires: bash 4.4+ (for mapfile -d), find, sort, and what codecs.sh needs (mediainfo).
+# Requires: bash 4.4+ (for mapfile -d), find, sort, and what codecs.sh needs
+# (mediainfo).
 #
 # How the script works:
 #   1. Read the options and find codecs.sh.
@@ -60,12 +65,13 @@
 # handled explicitly below (with `|| status=1` or an `if`).
 set -euo pipefail
 
-# Extensions that count as video files, lower case. `find -iname` matches
-# them in any letter case, so ".MKV" and ".Mp4" count too.
+# Extensions that count as video files, lower case; keep in step with
+# find-hevc.sh. `find -iname` matches them in any letter case, so ".MKV" and
+# ".Mp4" count too.
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {
-    echo "Usage: ${0##*/} [-r] [-p]" >&2
+    echo "Usage: ${0##*/} [-r] [-p] [-c]" >&2
     exit 2
 }
 
@@ -73,16 +79,19 @@ usage() {
 # Command-line parsing
 # ----------------------------------------------------------------------------
 
-# getopts is bash's built-in option parser. The leading ":" in ":rph" makes it
-# report unknown options to us quietly, so we can show our own usage message.
+# getopts is bash's built-in option parser. The leading ":" in ":rpch" makes
+# it report unknown options to us quietly, so we can show our own usage
+# message.
 # codecs_args is an array, not a string, so that an option is passed on as
 # exactly one argument whatever it contains.
 recursive=0
+force_colour=0
 codecs_args=()
-while getopts ":rph" opt; do
+while getopts ":rpch" opt; do
     case $opt in
         r) recursive=1 ;;
         p) codecs_args+=(-p) ;;
+        c) force_colour=1 ;;
         *) usage ;;     # -h and any unknown option
     esac
 done
@@ -112,8 +121,20 @@ codecs=$script_dir/codecs.sh
 # would appear as junk like "^[[96m" in a file or confuse a program reading
 # the output. [[ -t 1 ]] is true only when standard output (file descriptor
 # 1) is a terminal, so colour is used only when a person is looking at it.
-# NO_COLOR is a common convention for turning colour off everywhere.
-if [[ -t 1 && -z ${NO_COLOR:-} ]]; then
+# NO_COLOR is a common convention for turning colour off everywhere, and
+# TERM=dumb marks a terminal that can't show colour (some editor panes).
+# -c, CLICOLOR_FORCE or FORCE_COLOR (set and not "0") force colour on, for
+# output that goes through a pipe to something that shows colour, such as
+# `less -R`. The order of the checks is the same as in find-hevc.sh.
+use_colour=0
+if (( force_colour )) || [[ ${CLICOLOR_FORCE:-0} != 0 || ${FORCE_COLOR:-0} != 0 ]]; then
+    use_colour=1
+elif [[ -n ${NO_COLOR:-} || ${TERM:-} == dumb ]]; then
+    use_colour=0
+elif [[ -t 1 ]]; then
+    use_colour=1
+fi
+if (( use_colour )); then
     bright_cyan=$'\e[96m'
     yellow=$'\e[33m'
     reset=$'\e[0m'
