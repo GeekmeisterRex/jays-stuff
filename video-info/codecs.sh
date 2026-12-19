@@ -51,6 +51,22 @@
 #      (codec names, resolution names, bitrates, duration, file size).
 #   4. Pick the default audio track.
 #   5. Build each output value, then print them in a fixed order.
+#
+# Design choices, in short:
+#   - mediainfo, not ffprobe: mediainfo is a small package that only reads
+#     files, and it reports things ffprobe doesn't name directly, such as
+#     the HDR format, the "default" audio flag and commercial names like
+#     "Dolby TrueHD with Dolby Atmos".
+#   - mediainfo's --Inform templates, not its JSON or full text output: a
+#     template prints only the fields we ask for, in our order, one line per
+#     track. Plain bash can split that with `read`, so the script needs no
+#     JSON tool such as jq, and changes to mediainfo's normal text layout
+#     can't break it.
+#   - Plain bash plus awk: bash only does whole-number maths, so awk (found
+#     on every Unix-like system) is used where a decimal result is needed.
+#   - A fixed output order with an optional plain mode (-p), so other scripts
+#     can read the result line by line; new lines are only ever added at the
+#     end.
 
 # Stop on errors (-e), on use of unset variables (-u), and when any command
 # in a pipeline fails (-o pipefail), rather than printing wrong output.
@@ -88,6 +104,11 @@ command -v mediainfo >/dev/null || { echo "error: mediainfo is not installed" >&
 # General, Video or Audio, and the template is repeated for every track in
 # that section. We separate fields with "|" and end each track with a newline
 # so every track becomes one line that `read` can split.
+# "|" is used as the separator because it doesn't appear in the values we
+# ask for, while spaces, commas and slashes do (e.g. "Dolby Vision / SMPTE
+# ST 2086"). An empty field stays empty between two "|", so the fields
+# always line up with the variable names. "--" stops a file name that
+# starts with "-" from being read as a mediainfo option.
 mi() {
     mediainfo --Inform="$1" -- "$file"
 }
@@ -105,18 +126,30 @@ mi() {
 # HDR_Format (e.g. "SMPTE ST 2086", "Dolby Vision"), HDR_Format_Compatibility
 # (e.g. "HDR10", "HDR10+ Profile B") and transfer_characteristics (e.g. "PQ",
 # "HLG") are used to tell whether the video is HDR, and which kind.
-# `|| true` keeps `set -e` from aborting when there is no video track.
+# `|| true` keeps `set -e` from aborting when there is no video track: `read`
+# returns failure when it gets no input at all, and the variables are then
+# left empty, which the code below treats as "no video".
+# `< <(...)` (process substitution) is used instead of `mi ... | read`
+# because each part of a pipeline runs in a subshell, so the variables set
+# by `read` would be lost as soon as the pipeline ended.
 IFS='|' read -r v_fmt v_ver v_width v_height v_scan v_br v_br_nom v_codecid v_hint v_lib \
                v_hdr v_hdr_compat v_transfer \
     < <(mi 'Video;%Format%|%Format_Version%|%Width%|%Height%|%ScanType%|%BitRate%|%BitRate_Nominal%|%CodecID%|%CodecID_Hint%|%Encoded_Library%|%HDR_Format%|%HDR_Format_Compatibility%|%transfer_characteristics%\n' | head -n1) || true
 
 # Whole-file values: duration in milliseconds, the overall bitrate, and the
-# file size in bytes.
+# file size in bytes. These come from the General section rather than the
+# tracks because a file's length and size belong to the file as a whole, and
+# the overall bitrate is needed to estimate a missing video bitrate below.
+# Each section is a separate mediainfo call because one --Inform template
+# can only describe one section.
 IFS='|' read -r g_dur g_br g_size < <(mi 'General;%Duration%|%OverallBitRate%|%FileSize%\n') || true
 
 # Every audio track, one line each, so we can choose the default one later.
 # Format_Profile distinguishes MP2 from MP3; Format_Commercial_IfAny gives
 # marketing names such as "Dolby TrueHD" or "DTS-HD MA". Default is Yes/No.
+# mapfile reads each line into one array element. sed '/^$/d' removes blank
+# lines, which mediainfo prints for a file with no audio, so an audio-free
+# file gives an empty array instead of one empty "track".
 mapfile -t audio < <(mi 'Audio;%Format%|%Format_Profile%|%Format_Commercial_IfAny%|%BitRate%|%BitRate_Nominal%|%Default%\n' | sed '/^$/d')
 
 if [[ -z ${v_fmt:-} && ${#audio[@]} -eq 0 ]]; then
@@ -244,6 +277,10 @@ hdr_name() {
 # Width is checked as well as height so letterboxed or cropped widescreen
 # video (e.g. 1920x800 or 3840x1600) still gets the name people expect.
 # Interlaced video gets an "i" instead of "p" (1080i, 576i).
+# The checks go from largest to smallest and the first match wins, so each
+# threshold only has to say "at least this big". The width thresholds sit a
+# little below the standard widths (e.g. 1800 for 1920) so that slightly
+# cropped video still gets the expected name.
 resolution_name() {
     local w=${1:-0} h=${2:-0} label
     if   (( w >= 7000 || h >= 4320 )); then label="8K"
@@ -268,6 +305,11 @@ resolution_name() {
 # Print the whole-number part of the first value in a mediainfo field:
 # "1509000 / 768000" -> "1509000", "125.5" -> "125". Prints nothing if the
 # first value is not a number.
+# mediainfo lists one value per layer of the stream (for DTS-HD, the full
+# stream and its core); the first is taken so a single number is shown.
+# Doing this in one helper means every number is cleaned the same way before
+# bash's arithmetic sees it; bash would reject "125.5" or try to evaluate
+# "1509000 / 768000" as a division.
 first_number() {
     local v=${1%% /*}    # keep the text before the first " /"
     v=${v%%.*}           # drop any decimals
@@ -281,6 +323,10 @@ first_number() {
 # such as "1509000 / 1509000"; first_number keeps only the whole part of the
 # first value.
 # This and the formatters below print "unknown" for an empty or non-numeric value.
+# Decimal units (1 Mb/s = 1,000,000 bits/s) are used because that is how
+# bitrates are quoted everywhere, unlike file sizes (see filesize below).
+# Below 1 Mb/s bash's whole-number maths is enough; above it awk gives the
+# one decimal place, since 4.0 and 4.9 Mb/s are quite different.
 bitrate() {
     local bps
     bps=$(first_number "$1")
@@ -294,7 +340,8 @@ bitrate() {
 
 # filesize BYTES
 # Format a file size in binary units (KiB, MiB, GiB, TiB), the same units
-# mediainfo and `ls -lh` use.
+# mediainfo and `ls -lh` use. The "i" in the unit makes clear that it is
+# 1024-based, so the number matches what file managers on Linux show.
 filesize() {
     local bytes=${1%%.*}
     [[ $bytes =~ ^[0-9]+$ ]] || { echo "unknown"; return; }
@@ -313,6 +360,8 @@ filesize() {
 
 # duration MILLISECONDS
 # Format a duration as H:MM:SS, rounded to the nearest second.
+# mediainfo gives milliseconds, which are precise but hard to read; H:MM:SS
+# is how players show length. Whole-number maths is enough here, so no awk.
 duration() {
     local ms=${1%%.*}
     [[ $ms =~ ^[0-9]+$ ]] || { echo "unknown"; return; }
@@ -327,6 +376,9 @@ duration() {
 
 # Use the first track whose Default field (the last field) is "Yes";
 # fall back to the first audio track if no track is flagged.
+# The default track is the one a player starts with, so it is the audio
+# people actually hear; in a film with a commentary or dubbed track, the
+# first track in the file is not always the main one.
 a_line=""
 for t in ${audio[@]+"${audio[@]}"}; do    # see the bitrate estimate below for why not "${audio[@]}"
     # ${t##*|} removes everything up to the last "|", leaving the Default field.
@@ -356,9 +408,11 @@ if [[ -n ${v_fmt:-} ]]; then
 
     # Some containers (notably MKV made by tools other than mkvmerge) store no
     # per-track bitrate at all. In that case estimate the video bitrate as the
-    # file's overall bitrate minus every audio track's bitrate, but only when
-    # all of the audio bitrates are known; otherwise the estimate would be
-    # misleading and we report "unknown" instead.
+    # file's overall bitrate minus every audio track's bitrate (the overall
+    # figure also includes subtitles and container overhead, which is why the
+    # result is marked "estimated"), but only when all of the audio bitrates
+    # are known; otherwise the estimate would be misleading and we report
+    # "unknown" instead.
     if [[ -z $vb && -n ${g_br:-} ]]; then
         est=$(first_number "$g_br")
         ok=1
