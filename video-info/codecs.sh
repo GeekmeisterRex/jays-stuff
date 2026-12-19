@@ -27,6 +27,8 @@
 #   7. File size        e.g. 1.4 GiB, 589 KiB
 #   8. HDR              e.g. HDR10, HDR10+, Dolby Vision, HLG,
 #                       "Dolby Vision, HDR10", or "No (SDR)"
+#   9. Subtitles        e.g. "Yes, 2 tracks: English (SRT), French (SRT, forced)"
+#                       or "No"
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -152,6 +154,16 @@ IFS='|' read -r g_dur g_br g_size < <(mi 'General;%Duration%|%OverallBitRate%|%F
 # file gives an empty array instead of one empty "track".
 mapfile -t audio < <(mi 'Audio;%Format%|%Format_Profile%|%Format_Commercial_IfAny%|%BitRate%|%BitRate_Nominal%|%Default%\n' | sed '/^$/d')
 
+# Every subtitle track, one line each. mediainfo calls subtitles "Text"
+# tracks; this covers subtitle streams stored in the file (SRT, ASS, PGS,
+# VobSub, MP4 Timed Text, ...) and closed captions carried inside the video
+# stream (EIA-608/708), which mediainfo also lists as Text. Separate .srt
+# files next to the video are not part of the file and are not counted.
+# Language/String is the language's name ("English"), which reads better
+# than the code ("en"); Forced is Yes for tracks meant to be shown even when
+# subtitles are off (e.g. for foreign-language dialogue).
+mapfile -t subs < <(mi 'Text;%Format%|%Language/String%|%Forced%\n' | sed '/^$/d')
+
 if [[ -z ${v_fmt:-} && ${#audio[@]} -eq 0 ]]; then
     echo "error: '$file' has no audio or video tracks mediainfo recognises" >&2
     exit 1
@@ -270,6 +282,50 @@ hdr_name() {
         out+=", $k"
     done
     echo "$out"
+}
+
+# subtitle_format FORMAT
+# Map mediainfo's subtitle format name to the name people know it by.
+subtitle_format() {
+    case $1 in
+        UTF-8)            echo "SRT" ;;           # plain text subtitles in MKV (S_TEXT/UTF8) are SubRip
+        "Timed Text")     echo "MP4 Timed Text" ;;
+        EIA-608|EIA-708)  echo "${1/EIA/CEA} captions" ;;   # the standards are now published as CEA-608/708
+        *)                echo "${1:-unknown format}" ;;      # ASS, PGS, VobSub, DVB Subtitle, ...
+    esac
+}
+
+# subtitles_summary
+# Describe the subtitle tracks in $subs: "No", or e.g.
+# "Yes, 2 tracks: English (SRT), French (SRT, forced)".
+# Each track is named by language, with its format and a "forced" note in
+# brackets; a track with no language tag is shown by its format alone.
+# Listing the tracks, rather than only "Yes", answers the question people
+# usually have next: which languages are there, and are they text (which
+# can be restyled and searched) or images such as PGS and VobSub.
+subtitles_summary() {
+    local n=${#subs[@]}
+    if (( n == 0 )); then
+        echo "No"
+        return
+    fi
+    local list="" t fmt lang forced desc
+    for t in "${subs[@]}"; do
+        IFS='|' read -r fmt lang forced <<< "$t"
+        desc=$(subtitle_format "$fmt")
+        if [[ $forced == Yes ]]; then
+            desc+=", forced"
+        fi
+        if [[ -n $lang ]]; then
+            desc="$lang ($desc)"
+        fi
+        list+="${list:+, }$desc"    # ${list:+, } adds ", " before every item but the first
+    done
+    local word=tracks
+    if (( n == 1 )); then
+        word=track
+    fi
+    echo "Yes, $n $word: $list"
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -453,6 +509,7 @@ fi
 
 out_dur=$(duration "${g_dur:-}")
 out_size=$(filesize "${g_size:-}")
+out_subs=$(subtitles_summary)
 
 # ----------------------------------------------------------------------------
 # Print
@@ -461,8 +518,8 @@ out_size=$(filesize "${g_size:-}")
 # labels and values are parallel arrays: labels[i] names values[i]. To add an
 # output line, add an entry to both. New lines go at the end so scripts that
 # read `-p` output by line number keep working.
-labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
-values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
+labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR" "Subtitles")
+values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr" "$out_subs")
 for i in "${!values[@]}"; do
     if (( plain )); then
         echo "${values[i]}"
