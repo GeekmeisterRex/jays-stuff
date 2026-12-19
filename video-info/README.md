@@ -88,3 +88,26 @@ line number keep working.
   were not made with mkvmerge.
 - Exit codes: `0` means success, `1` means the file is unreadable or has no
   media tracks, `2` means bad usage, and `3` means mediainfo is missing.
+
+## Scanning a folder: scan-videos.sh
+
+`scan-videos.sh` runs `codecs.sh` on every video file in the current
+directory. It prints each file name in cyan, followed by its summary.
+
+```sh
+cd ~/Videos
+/path/to/video-info/scan-videos.sh       # videos in this folder
+/path/to/video-info/scan-videos.sh -r    # include subfolders
+/path/to/video-info/scan-videos.sh -p    # pass -p to codecs.sh (values only)
+```
+
+- A file counts as a video by its extension (`mp4`, `mkv`, `avi`, `mov`,
+  `webm`, `ts`, `m2ts`, `vob` and others, in any letter case). The list is
+  `VIDEO_EXTS` at the top of the script.
+- Keep `scan-videos.sh` in the same folder as `codecs.sh`. It looks for
+  `codecs.sh` there.
+- The cyan colour is used only when the output goes to a terminal, so it
+  doesn't add colour codes to files or pipes. Setting `NO_COLOR` turns it off.
+- If `codecs.sh` fails on a file, the scan carries on with the other files
+  and exits with `1` at the end. It also exits with `1` when no videos are
+  found. It needs bash 4.4 or newer.
