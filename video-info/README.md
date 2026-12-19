@@ -88,8 +88,8 @@ line number keep working.
   for example, `Dolby Vision, HDR10`. `HDR (PQ)` means PQ video with no HDR10
   metadata, and `No (SDR)` means standard dynamic range.
 - The subtitles line reports English subtitles only. It appears only when
-  the file has at least one English subtitle track, so other files give
-  eight lines. It is always last, so the other lines keep their positions.
+  the file has at least one English subtitle track. Like the chapters line,
+  it comes after the eight fixed lines, so those always keep their positions.
 - The chapters line appears only when the file has chapter marks. It shows
   how many there are. MP4 files often store their chapters twice, and they
   are counted once.

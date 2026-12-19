@@ -565,9 +565,11 @@ out_chapters=$(chapters_summary "${ch_begin:-}" "${ch_end:-}")
 # read `-p` output by line number keep working.
 labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
 values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
-# The Subtitles line is added only when the file has English subtitles. It is the last
-# line, so leaving it out doesn't move any of the lines above; a script that
-# reads `-p` output can treat a missing 9th line as "no subtitles".
+# The Subtitles line is added only when the file has English subtitles, and
+# the Chapters line below only when it has chapters. Both come after the
+# fixed lines, so leaving them out doesn't move lines 1-8. When only one is
+# present it is the 9th line; a script reading `-p` output can tell which by
+# the words "English" or "chapters" in the value.
 if [[ -n $out_subs ]]; then
     labels+=("Subtitles")
     values+=("$out_subs")
