@@ -146,7 +146,8 @@ cd ~/Videos
 ## Listing HEVC files: find-hevc.sh
 
 `find-hevc.sh` lists the video files in the current directory that are
-encoded with H.265 (HEVC). It prints only their full paths, one per line.
+encoded with H.265 (HEVC). It prints only their full paths, one per line,
+with the file name part shown in light cyan.
 
 ```sh
 cd ~/Videos
@@ -162,9 +163,11 @@ cd ~/Videos
 - It asks mediainfo for just the video format instead of running
   `codecs.sh`, which keeps scans of large folders fast. It doesn't need
   `codecs.sh`, only mediainfo.
-- The output has no colours or headings, so it can be piped into other
-  commands. Use `-0` to separate paths with NUL bytes when names might
-  contain newlines.
+- The light cyan colour is used only when the output goes to a terminal.
+  Piped or saved output, and `-0` output, is plain paths with no colour
+  codes, so it can be passed straight to other commands. Setting `NO_COLOR`
+  turns the colour off. Use `-0` to separate paths with NUL bytes when names
+  might contain newlines.
 - Exit codes work like `grep`: `0` means HEVC files were found, `1` means
   none were found, `2` means bad usage or a folder that couldn't be read,
   and `3` means mediainfo is missing. It needs bash 4.4 or newer.

@@ -4,7 +4,11 @@
 #                encoded with H.265 (HEVC).
 #
 # Prints one full (absolute) path per line and nothing else, so the output
-# can be read by people or passed straight to other commands.
+# can be read by people or passed straight to other commands. On a terminal
+# the file name part of each path is shown in light cyan so it stands out
+# from the folder part; when the output goes to a file or a pipe, or with
+# -0, the paths are plain. Set NO_COLOR to turn the colour off
+# (https://no-color.org).
 #
 # Usage:
 #   find-hevc.sh [-r] [-0]
@@ -48,8 +52,10 @@
 #   - Videos are recognised by extension first, so non-video files (photos,
 #     documents) are never opened. The extension list is kept the same as in
 #     scan-videos.sh.
-#   - Output is plain paths with no colour or headings, so it works well in
-#     pipes, for example:  find-hevc.sh -r -0 | xargs -0 du -ch
+#   - Colour only on a terminal: the escape codes that make the colour would
+#     become part of the path for a program reading the output, so piped
+#     output is plain paths with no headings, for example:
+#       find-hevc.sh -r -0 | xargs -0 du -ch
 
 # Stop on errors (-e), on unset variables (-u), and when any command in a
 # pipeline fails (-o pipefail). Places where a failure is expected are
@@ -85,6 +91,21 @@ shift $((OPTIND - 1))
 [[ $# -eq 0 ]] || usage    # it scans the current directory, so it takes no file names
 
 command -v mediainfo >/dev/null || { echo "error: mediainfo is not installed" >&2; exit 3; }
+
+# ----------------------------------------------------------------------------
+# Colour
+# ----------------------------------------------------------------------------
+
+# Light cyan (ANSI code 96, also called bright cyan) for the file name, but
+# only when standard output is a terminal ([[ -t 1 ]]), NO_COLOR is unset,
+# and -0 wasn't given (-0 output is for programs, never for reading).
+if [[ -t 1 && -z ${NO_COLOR:-} && $sep == '\n' ]]; then
+    light_cyan=$'\e[96m'
+    reset=$'\e[0m'
+else
+    light_cyan=""
+    reset=""
+fi
 
 # ----------------------------------------------------------------------------
 # Find the video files
@@ -146,9 +167,13 @@ for f in ${found[@]+"${found[@]}"}; do
     # Build the full path from the current directory and the path find gave
     # ("./name" or "./sub/name"). ${PWD%/} drops the trailing "/" when the
     # current directory is "/" itself, so the result never starts with "//".
-    # printf '%s' prints the name exactly as it is, and $sep adds a newline,
+    # Then split it at the last "/": ${path%/*} is the folder and ${path##*/}
+    # the file name, which is wrapped in the colour codes (empty when colour
+    # is off, so the path is printed unchanged).
+    # printf '%s' prints each part exactly as it is, and $sep adds a newline,
     # or a NUL byte with -0.
-    printf "%s$sep" "${PWD%/}/${f#./}"
+    path=${PWD%/}/${f#./}
+    printf "%s/%s%s%s$sep" "${path%/*}" "$light_cyan" "${path##*/}" "$reset"
     matches=$(( matches + 1 ))
 done
 
