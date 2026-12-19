@@ -196,6 +196,9 @@ fi
 # Helpers that turn raw mediainfo values into common names
 # ----------------------------------------------------------------------------
 
+# mpeg4_flavour and video_name below are copied into find-janky-codecs.sh so
+# that both scripts name codecs the same way; keep the copies in step.
+
 # mpeg4_flavour CODEC_ID CODEC_ID_HINT ENCODED_LIBRARY
 # Say which encoder family an MPEG-4 Part 2 stream comes from: "DivX",
 # "Xvid", or nothing if there is no sign of either. The encoder library is

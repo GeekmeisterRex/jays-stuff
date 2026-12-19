@@ -26,8 +26,7 @@
 # Colours are used only when output goes to a terminal, so the
 # colour codes don't end up in files or pipes. Use -c to get colour anyway.
 # Set NO_COLOR to turn the colour off (https://no-color.org); TERM=dumb also
-# turns it off. These rules are the same in find-hevc.sh and
-# find-low-resolution.sh.
+# turns it off. These rules are the same in all the find-*.sh scripts.
 #
 # codecs.sh is looked up in the same directory as this script, so the two
 # files must be kept together.
@@ -66,9 +65,9 @@
 # handled explicitly below (with `|| status=1` or an `if`).
 set -euo pipefail
 
-# Extensions that count as video files, lower case; keep in step with
-# find-hevc.sh and find-low-resolution.sh. `find -iname` matches them in
-# any letter case, so ".MKV" and ".Mp4" count too.
+# Extensions that count as video files, lower case; keep in step with the
+# find-*.sh scripts. `find -iname` matches them in any letter case, so
+# ".MKV" and ".Mp4" count too.
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {
@@ -126,8 +125,7 @@ codecs=$script_dir/codecs.sh
 # TERM=dumb marks a terminal that can't show colour (some editor panes).
 # -c, CLICOLOR_FORCE or FORCE_COLOR (set and not "0") force colour on, for
 # output that goes through a pipe to something that shows colour, such as
-# `less -R`. The order of the checks is the same as in find-hevc.sh and
-# find-low-resolution.sh.
+# `less -R`. The order of the checks is the same as in the find-*.sh scripts.
 use_colour=0
 if (( force_colour )) || [[ ${CLICOLOR_FORCE:-0} != 0 || ${FORCE_COLOR:-0} != 0 ]]; then
     use_colour=1

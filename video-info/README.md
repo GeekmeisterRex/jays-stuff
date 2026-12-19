@@ -1,6 +1,6 @@
 # video-info
 
-Four small scripts for looking at video files. All of them use
+Five small scripts for looking at video files. All of them use
 [mediainfo](https://mediaarea.net/en/MediaInfo) to read the files.
 
 - `codecs.sh` prints a short summary of one video file (described first
@@ -10,18 +10,21 @@ Four small scripts for looking at video files. All of them use
   current folder.
 - `find-low-resolution.sh` lists the full paths of the videos in the
   current folder whose resolution is lower than 720p.
+- `find-janky-codecs.sh` lists the videos in the current folder that are
+  not H.264 or H.265, with the codec each one uses.
 
 ## Install
 
 ```sh
 sudo apt install mediainfo        # Debian/Ubuntu
 sudo dnf install mediainfo        # Fedora
-chmod +x codecs.sh scan-videos.sh find-hevc.sh find-low-resolution.sh
+chmod +x codecs.sh scan-videos.sh find-hevc.sh find-low-resolution.sh find-janky-codecs.sh
 ```
 
-`codecs.sh` needs bash 4 or newer. `scan-videos.sh`, `find-hevc.sh` and
-`find-low-resolution.sh` need bash 4.4 or newer. Current Linux distributions have these. macOS ships
-bash 3.2, so install a newer bash there with Homebrew (`brew install bash`).
+`codecs.sh` needs bash 4 or newer. `scan-videos.sh` and the three
+`find-*.sh` scripts need bash 4.4 or newer. Current Linux distributions have
+these. macOS ships bash 3.2, so install a newer bash there with Homebrew
+(`brew install bash`).
 
 ## Usage
 
@@ -152,8 +155,8 @@ cd ~/Videos
 - The colours are used only when the output goes to a terminal, so they
   don't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
   Add `-c` (or set `CLICOLOR_FORCE=1`) to keep the colours when piping, for
-  example into `less -R`. `find-hevc.sh` and `find-low-resolution.sh`
-  follow the same colour rules.
+  example into `less -R`. The `find-*.sh` scripts follow the same colour
+  rules.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
   found, or when `-r` meets a folder it can't read. In that case `find`
@@ -224,3 +227,40 @@ cd ~/Videos
   low-resolution files were found, `1` means none were found, `2` means bad
   usage or a folder that couldn't be read, and `3` means mediainfo is
   missing. It needs bash 4.4 or newer.
+
+## Listing other codecs: find-janky-codecs.sh
+
+`find-janky-codecs.sh` lists the video files in the current directory that
+are **not** H.264 (AVC) or H.265 (HEVC). For each one it prints the full
+path, a tab, and the codec it actually uses. On a terminal the file name is
+shown in light cyan and the codec in yellow. It takes the same options as
+the other `find-*.sh` scripts.
+
+```sh
+cd ~/Videos
+/path/to/video-info/find-janky-codecs.sh          # this folder
+/path/to/video-info/find-janky-codecs.sh -r       # include subfolders
+/path/to/video-info/find-janky-codecs.sh -r | cut -f2 | sort | uniq -c   # count by codec
+/path/to/video-info/find-janky-codecs.sh -r -0 | xargs -0 du -ch          # total size
+```
+
+Example:
+
+```
+/home/jay/Videos/old film.avi	MPEG-4 Part 2 (DivX)
+/home/jay/Videos/trailer.webm	VP9
+```
+
+- H.264 and H.265 are left out because almost every TV, phone, browser and
+  hardware player can play them. Everything else is listed, including newer
+  codecs such as AV1 and VP9, because many older devices can't play them.
+- The codec is named the same way as in `codecs.sh`, for example `MPEG-2`,
+  `MPEG-4 Part 2 (DivX)`, `VP9`, `AV1` or `ProRes`. Only the first video
+  track is checked. Audio-only files and files mediainfo can't read are not
+  listed.
+- A tab separates the path from the codec, so `cut -f1` gives the paths and
+  `cut -f2` the codecs. With `-0` only the paths are printed, NUL-separated,
+  so they can go straight to `xargs -0`.
+- Colours, `-c`, and exit codes work the same as in `find-hevc.sh`: `0`
+  means files were found, `1` none, `2` bad usage or an unreadable folder,
+  and `3` that mediainfo is missing. It needs bash 4.4 or newer.

@@ -63,18 +63,18 @@
 #     than being listed as low resolution.
 #   - Videos are recognised by extension first, so non-video files (photos,
 #     documents) are never opened. The extension list is kept the same as in
-#     scan-videos.sh and find-hevc.sh.
+#     scan-videos.sh and the other find-*.sh scripts.
 #   - Colour only on a terminal: the escape codes that make the colour would
 #     become part of the path for a program reading the output, so piped
 #     output is plain paths with no headings, for example:
 #       find-low-resolution.sh -r -0 | xargs -0 du -ch
 #     -c is there for the cases where colour is wanted anyway, such as
 #     paging with `less -R`. The colour rules are the same as in
-#     find-hevc.sh and scan-videos.sh.
+#     scan-videos.sh and the other find-*.sh scripts.
 #   - Exit codes follow grep (0 found, 1 none, 2 trouble) because the script
 #     is a search, so `if find-low-resolution.sh >/dev/null; then ...` reads
-#     naturally. They match find-hevc.sh, and differ from scan-videos.sh,
-#     which is a report and exits 1 for any problem.
+#     naturally. They match the other find-*.sh scripts, and differ from
+#     scan-videos.sh, which is a report and exits 1 for any problem.
 
 # Stop on errors (-e), on unset variables (-u), and when any command in a
 # pipeline fails (-o pipefail). Places where a failure is expected are
@@ -82,8 +82,8 @@
 set -euo pipefail
 
 # Extensions that count as video files, lower case; keep in step with
-# scan-videos.sh and find-hevc.sh. `find -iname` matches them in any letter
-# case.
+# scan-videos.sh and the other find-*.sh scripts. `find -iname` matches them
+# in any letter case.
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {
