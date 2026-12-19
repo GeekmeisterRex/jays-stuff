@@ -25,6 +25,8 @@
 #   5. Audio bitrate    e.g. 192 kb/s
 #   6. Duration         H:MM:SS, e.g. 1:42:07
 #   7. File size        e.g. 1.4 GiB, 589 KiB
+#   8. HDR              e.g. HDR10, HDR10+, Dolby Vision, HLG,
+#                       "Dolby Vision, HDR10", or "No (SDR)"
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -100,9 +102,13 @@ mi() {
 # CodecID (the FourCC in AVI files, e.g. DIVX or XVID), CodecID_Hint and
 # Encoded_Library (e.g. "DivX503b1393p") are only used to tell DivX and Xvid
 # apart within MPEG-4 Part 2.
+# HDR_Format (e.g. "SMPTE ST 2086", "Dolby Vision"), HDR_Format_Compatibility
+# (e.g. "HDR10", "HDR10+ Profile B") and transfer_characteristics (e.g. "PQ",
+# "HLG") are used to tell whether the video is HDR, and which kind.
 # `|| true` keeps `set -e` from aborting when there is no video track.
 IFS='|' read -r v_fmt v_ver v_width v_height v_scan v_br v_br_nom v_codecid v_hint v_lib \
-    < <(mi 'Video;%Format%|%Format_Version%|%Width%|%Height%|%ScanType%|%BitRate%|%BitRate_Nominal%|%CodecID%|%CodecID_Hint%|%Encoded_Library%\n' | head -n1) || true
+               v_hdr v_hdr_compat v_transfer \
+    < <(mi 'Video;%Format%|%Format_Version%|%Width%|%Height%|%ScanType%|%BitRate%|%BitRate_Nominal%|%CodecID%|%CodecID_Hint%|%Encoded_Library%|%HDR_Format%|%HDR_Format_Compatibility%|%transfer_characteristics%\n' | head -n1) || true
 
 # Whole-file values: duration in milliseconds, the overall bitrate, and the
 # file size in bytes.
@@ -183,6 +189,54 @@ audio_name() {
         DTS)            echo "${3:-DTS}" ;;            # prefer "DTS-HD Master Audio" etc. when given
         *)              echo "$1" ;;                   # AAC, Opus, FLAC, Vorbis, PCM, ...
     esac
+}
+
+# hdr_name HDR_FORMAT HDR_COMPATIBILITY TRANSFER_CHARACTERISTICS
+# Say which kind of high dynamic range the video uses, or "No (SDR)".
+# A file can carry more than one kind; they are listed together, e.g.
+# "Dolby Vision, HDR10" for Dolby Vision with an HDR10 base layer that
+# players without Dolby Vision can show.
+hdr_name() {
+    local fmt=$1 compat=$2 trc=$3
+    local kinds=()
+
+    # Dolby Vision: mediainfo names it in HDR_Format.
+    if [[ $fmt == *"Dolby Vision"* ]]; then
+        kinds+=("Dolby Vision")
+    fi
+
+    # HDR10+ (dynamic metadata, SMPTE ST 2094-40, which mediainfo calls
+    # "SMPTE ST 2094 App 4"). HDR10+ always has an HDR10 base, so plain
+    # HDR10 is not listed again.
+    if [[ $fmt == *"2094 App 4"* || $compat == *"HDR10+"* ]]; then
+        kinds+=("HDR10+")
+    # HDR10: PQ with static mastering metadata (SMPTE ST 2086). The regex
+    # matches "HDR10" but not "HDR10+".
+    elif [[ $fmt == *"2086"* || $compat =~ HDR10($|[^+]) ]]; then
+        kinds+=("HDR10")
+    # PQ transfer with no HDR metadata and no Dolby Vision: still HDR, but
+    # not strictly HDR10. (Dolby Vision profile 5 also uses PQ, but players
+    # without Dolby Vision can't show it, so it isn't listed as PQ here.)
+    elif [[ $trc == PQ || $trc == *2084* ]] && (( ${#kinds[@]} == 0 )); then
+        kinds+=("HDR (PQ)")
+    fi
+
+    # HLG (Hybrid Log-Gamma, ARIB STD-B67), used mostly in broadcast and
+    # phone video; Dolby Vision profile 8.4 has an HLG base.
+    if [[ $trc == HLG || $trc == *B67* || $compat == *HLG* ]]; then
+        kinds+=("HLG")
+    fi
+
+    if (( ${#kinds[@]} == 0 )); then
+        echo "No (SDR)"
+        return
+    fi
+    # Join the kinds with ", ".
+    local out=${kinds[0]} k
+    for k in "${kinds[@]:1}"; do
+        out+=", $k"
+    done
+    echo "$out"
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -295,6 +349,7 @@ IFS='|' read -r a_fmt a_prof a_comm a_br a_br_nom _ <<< "$a_line"
 if [[ -n ${v_fmt:-} ]]; then
     out_vcodec=$(video_name "$v_fmt" "$v_ver" "$v_codecid" "$v_hint" "$v_lib")
     out_res=$(resolution_name "$v_width" "$v_height" "$v_scan")
+    out_hdr=$(hdr_name "$v_hdr" "$v_hdr_compat" "$v_transfer")
 
     # Prefer the measured bitrate, then the encoder's nominal bitrate.
     vb=${v_br:-$v_br_nom}
@@ -331,6 +386,7 @@ else
     out_vcodec=none
     out_res=none
     out_vbr=none
+    out_hdr=none
 fi
 
 if [[ -n $a_line ]]; then
@@ -351,8 +407,8 @@ out_size=$(filesize "${g_size:-}")
 # labels and values are parallel arrays: labels[i] names values[i]. To add an
 # output line, add an entry to both. New lines go at the end so scripts that
 # read `-p` output by line number keep working.
-labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size")
-values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size")
+labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
+values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
 for i in "${!values[@]}"; do
     if (( plain )); then
         echo "${values[i]}"

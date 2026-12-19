@@ -28,10 +28,11 @@ Video bitrate: 4.0 Mb/s
 Audio bitrate: 130 kb/s
 Duration:      0:00:05
 File size:     2.5 MiB
+HDR:           No (SDR)
 ```
 
 The lines always appear in this order: video codec, audio codec, resolution,
-video bitrate, audio bitrate, duration, and file size.
+video bitrate, audio bitrate, duration, file size, and HDR.
 
 ## Output
 
@@ -44,6 +45,7 @@ video bitrate, audio bitrate, duration, and file size.
 | 5 | Audio bitrate (default track) | `192 kb/s` |
 | 6 | Duration (H:MM:SS) | `1:42:07` |
 | 7 | File size | `1.4 GiB` |
+| 8 | HDR | `HDR10`, `HDR10+`, `Dolby Vision, HDR10`, `HLG`, `No (SDR)` |
 
 ## How it works
 
@@ -53,6 +55,7 @@ converts those raw values into common names using small helper functions:
 
 - `video_name` and `audio_name` map mediainfo format names to common names.
 - `mpeg4_flavour` finds a DivX or Xvid hint for MPEG-4 Part 2 video.
+- `hdr_name` works out which kind of HDR the video uses, if any.
 - `resolution_name` turns a width and height into 4K, 1080p, 720p, and so on.
 - `bitrate`, `duration` and `filesize` format numbers for people to read.
 
@@ -73,6 +76,11 @@ line number keep working.
 - The resolution is named from both the width and the height, so cropped
   widescreen video (such as 1920x800) is still reported as 1080p. Interlaced
   video is shown as `1080i` or `576i`.
+- The HDR line lists every kind of HDR the video carries. `HDR10` means PQ
+  video with HDR10 mastering metadata, and `HDR10+` and `Dolby Vision` come
+  from their dynamic metadata. Dolby Vision with a fallback layer is shown as,
+  for example, `Dolby Vision, HDR10`. `HDR (PQ)` means PQ video with no HDR10
+  metadata, and `No (SDR)` means standard dynamic range.
 - The audio lines describe the audio track marked as default. If no track is
   marked, they describe the first audio track.
 - `none` means the file has no track of that kind. `unknown` means mediainfo
