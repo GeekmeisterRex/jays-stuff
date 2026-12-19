@@ -142,3 +142,30 @@ cd ~/Videos
   and exits with `1` at the end. It also exits with `1` when no videos are
   found, or when `-r` meets a folder it can't read. In that case `find`
   prints a "Permission denied" message for it. It needs bash 4.4 or newer.
+
+## Listing HEVC files: find-hevc.sh
+
+`find-hevc.sh` lists the video files in the current directory that are
+encoded with H.265 (HEVC). It prints only their full paths, one per line.
+
+```sh
+cd ~/Videos
+/path/to/video-info/find-hevc.sh          # this folder
+/path/to/video-info/find-hevc.sh -r       # include subfolders
+/path/to/video-info/find-hevc.sh -r -0 | xargs -0 du -ch   # total size of HEVC files
+```
+
+- Video files are found by extension, the same way as `scan-videos.sh`.
+  Symbolic links to videos are included.
+- A file is listed when its first video track is HEVC. This is the same track
+  that `codecs.sh` reports as `H.265 (HEVC)`.
+- It asks mediainfo for just the video format instead of running
+  `codecs.sh`, which keeps scans of large folders fast. It doesn't need
+  `codecs.sh`, only mediainfo.
+- The output has no colours or headings, so it can be piped into other
+  commands. Use `-0` to separate paths with NUL bytes when names might
+  contain newlines.
+- Exit codes work like `grep`: `0` means HEVC files were found, `1` means
+  none were found, `2` means bad usage or a folder that couldn't be read,
+  and `3` means mediainfo is missing. It needs bash 4.4 or newer.
+
