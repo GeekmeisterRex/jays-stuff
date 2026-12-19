@@ -198,7 +198,9 @@ resolution_name() {
     elif (( w >= 1800 || h >= 1080 )); then label="1080p"
     elif (( w >= 1200 || h >= 720  )); then label="720p"
     elif (( h >= 576 ));                then label="576p"    # PAL SD
-    elif (( w >= 640 || h >= 480 ));    then label="480p"    # NTSC SD
+    # Width alone counts only from 704 (DVD widths 704/720), so letterboxed SD
+    # such as 720x304 is still "480p" while 640x360 falls through to "360p".
+    elif (( w >= 704 || h >= 480 ));    then label="480p"    # NTSC SD
     elif (( h > 0 ));                   then label="${h}p"   # anything smaller: just use the height
     else echo "unknown"; return
     fi
@@ -208,12 +210,26 @@ resolution_name() {
     echo "$label (${w}x${h})"
 }
 
+# first_number VALUE
+# Print the whole-number part of the first value in a mediainfo field:
+# "1509000 / 768000" -> "1509000", "125.5" -> "125". Prints nothing if the
+# first value is not a number.
+first_number() {
+    local v=${1%% /*}    # keep the text before the first " /"
+    v=${v%%.*}           # drop any decimals
+    [[ $v =~ ^[0-9]+$ ]] && echo "$v"
+    return 0
+}
+
 # bitrate BITS_PER_SECOND
 # Format a bitrate as "x.x Mb/s" (1 Mb/s and above) or "x kb/s". mediainfo
-# sometimes returns decimals, so ${1%%.*} drops anything after a "." first.
+# sometimes returns decimals, and for some formats (e.g. DTS-HD MA) two values
+# such as "1509000 / 1509000"; first_number keeps only the whole part of the
+# first value.
 # This and the formatters below print "unknown" for an empty or non-numeric value.
 bitrate() {
-    local bps=${1%%.*}
+    local bps
+    bps=$(first_number "$1")
     [[ $bps =~ ^[0-9]+$ ]] || { echo "unknown"; return; }
     if (( bps >= 1000000 )); then
         awk -v b="$bps" 'BEGIN { printf "%.1f Mb/s\n", b / 1000000 }'
@@ -258,7 +274,7 @@ duration() {
 # Use the first track whose Default field (the last field) is "Yes";
 # fall back to the first audio track if no track is flagged.
 a_line=""
-for t in "${audio[@]}"; do
+for t in ${audio[@]+"${audio[@]}"}; do    # see the bitrate estimate below for why not "${audio[@]}"
     # ${t##*|} removes everything up to the last "|", leaving the Default field.
     if [[ ${t##*|} == Yes ]]; then
         a_line=$t
@@ -269,7 +285,8 @@ if [[ -z $a_line && ${#audio[@]} -gt 0 ]]; then
     a_line=${audio[0]}
 fi
 # Split the chosen track's line into its fields (all empty if there is no audio).
-IFS='|' read -r a_fmt a_prof a_comm a_br a_br_nom a_def <<< "$a_line"
+# The last field (Default) was only needed above, so "_" skips it.
+IFS='|' read -r a_fmt a_prof a_comm a_br a_br_nom _ <<< "$a_line"
 
 # ----------------------------------------------------------------------------
 # Build the output values
@@ -288,19 +305,22 @@ if [[ -n ${v_fmt:-} ]]; then
     # all of the audio bitrates are known; otherwise the estimate would be
     # misleading and we report "unknown" instead.
     if [[ -z $vb && -n ${g_br:-} ]]; then
-        est=$g_br
+        est=$(first_number "$g_br")
         ok=1
-        for t in "${audio[@]}"; do
+        [[ -n $est ]] || ok=0
+        # ${audio[@]+"${audio[@]}"} expands to nothing for an empty array;
+        # plain "${audio[@]}" fails under `set -u` in bash 4.0-4.3.
+        for t in ${audio[@]+"${audio[@]}"}; do
             # Only the BitRate and BitRate_Nominal fields are needed; "_" skips the rest.
             IFS='|' read -r _ _ _ b bn _ <<< "$t"
-            b=${b:-$bn}
-            if [[ ! $b =~ ^[0-9]+ ]]; then
+            b=$(first_number "${b:-$bn}")
+            if [[ -z $b ]]; then
                 ok=0
                 break
             fi
-            est=$(( ${est%%.*} - ${b%%.*} ))
+            est=$(( est - b ))
         done
-        if (( ok && est > 0 )); then
+        if (( ok )) && (( est > 0 )); then
             out_vbr="$(bitrate "$est") (estimated)"
         fi
     fi
