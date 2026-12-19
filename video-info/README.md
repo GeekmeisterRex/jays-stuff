@@ -153,6 +153,7 @@ with the file name part shown in light cyan.
 cd ~/Videos
 /path/to/video-info/find-hevc.sh          # this folder
 /path/to/video-info/find-hevc.sh -r       # include subfolders
+/path/to/video-info/find-hevc.sh -c | less -R   # keep the colour when paging
 /path/to/video-info/find-hevc.sh -r -0 | xargs -0 du -ch   # total size of HEVC files
 ```
 
@@ -166,7 +167,9 @@ cd ~/Videos
 - The light cyan colour is used only when the output goes to a terminal.
   Piped or saved output, and `-0` output, is plain paths with no colour
   codes, so it can be passed straight to other commands. Setting `NO_COLOR`
-  turns the colour off. Use `-0` to separate paths with NUL bytes when names
+  turns the colour off. If you see no colour, for example when piping into
+  `less -R` or running it somewhere that isn't detected as a terminal, add
+  `-c` to force it (`CLICOLOR_FORCE=1` does the same). Use `-0` to separate paths with NUL bytes when names
   might contain newlines.
 - Exit codes work like `grep`: `0` means HEVC files were found, `1` means
   none were found, `2` means bad usage or a folder that couldn't be read,

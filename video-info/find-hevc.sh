@@ -7,17 +7,21 @@
 # can be read by people or passed straight to other commands. On a terminal
 # the file name part of each path is shown in light cyan so it stands out
 # from the folder part; when the output goes to a file or a pipe, or with
-# -0, the paths are plain. Set NO_COLOR to turn the colour off
-# (https://no-color.org).
+# -0, the paths are plain. Use -c to get colour anyway (e.g. when piping
+# into `less -R`, or in a window that isn't detected as a terminal). Set
+# NO_COLOR to turn the colour off (https://no-color.org).
 #
 # Usage:
-#   find-hevc.sh [-r] [-0]
+#   find-hevc.sh [-r] [-0] [-c]
 #
 # Options:
 #   -r   Also look in subdirectories (recursive).
 #   -0   End each path with a NUL byte instead of a newline, for use with
 #        `xargs -0` or `while IFS= read -r -d ''` when names may contain
-#        newlines.
+#        newlines. -0 output is never coloured.
+#   -c   Always colour the file names, even when the output is not a
+#        terminal. CLICOLOR_FORCE=1 or FORCE_COLOR=1 in the environment do
+#        the same.
 #   -h   Show usage.
 #
 # A file counts as a video when its extension is one of VIDEO_EXTS below
@@ -67,7 +71,7 @@ set -euo pipefail
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {
-    echo "Usage: ${0##*/} [-r] [-0]" >&2
+    echo "Usage: ${0##*/} [-r] [-0] [-c]" >&2
     exit 2
 }
 
@@ -75,15 +79,17 @@ usage() {
 # Command-line parsing
 # ----------------------------------------------------------------------------
 
-# The leading ":" in ":r0h" makes getopts report unknown options quietly, so
+# The leading ":" in ":r0ch" makes getopts report unknown options quietly, so
 # we can show our own usage message. The output separator is kept in a
 # variable so the printing code is the same for both modes.
 recursive=0
 sep='\n'
-while getopts ":r0h" opt; do
+force_colour=0
+while getopts ":r0ch" opt; do
     case $opt in
         r) recursive=1 ;;
         0) sep='\0' ;;
+        c) force_colour=1 ;;
         *) usage ;;     # -h and any unknown option
     esac
 done
@@ -96,10 +102,27 @@ command -v mediainfo >/dev/null || { echo "error: mediainfo is not installed" >&
 # Colour
 # ----------------------------------------------------------------------------
 
-# Light cyan (ANSI code 96, also called bright cyan) for the file name, but
-# only when standard output is a terminal ([[ -t 1 ]]), NO_COLOR is unset,
-# and -0 wasn't given (-0 output is for programs, never for reading).
-if [[ -t 1 && -z ${NO_COLOR:-} && $sep == '\n' ]]; then
+# Light cyan (ANSI code 96, also called bright cyan) for the file name.
+# Colour is decided in this order:
+#   - never with -0 (that output is for programs, never for reading);
+#   - always with -c, CLICOLOR_FORCE or FORCE_COLOR (set and not "0"),
+#     for when the output goes through a pipe to something that shows
+#     colour, such as `less -R`;
+#   - never when NO_COLOR is set, or TERM is "dumb" (a terminal that can't
+#     show colour, such as some editor output panes);
+#   - otherwise only when standard output is a terminal ([[ -t 1 ]]), so
+#     colour codes don't end up in files or in paths another program reads.
+use_colour=0
+if [[ $sep != '\n' ]]; then
+    use_colour=0
+elif (( force_colour )) || [[ ${CLICOLOR_FORCE:-0} != 0 || ${FORCE_COLOR:-0} != 0 ]]; then
+    use_colour=1
+elif [[ -n ${NO_COLOR:-} || ${TERM:-} == dumb ]]; then
+    use_colour=0
+elif [[ -t 1 ]]; then
+    use_colour=1
+fi
+if (( use_colour )); then
     light_cyan=$'\e[96m'
     reset=$'\e[0m'
 else
