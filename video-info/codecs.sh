@@ -27,6 +27,14 @@
 #   7. File size        e.g. 1.4 GiB, 589 KiB
 #   8. HDR              e.g. HDR10, HDR10+, Dolby Vision, HLG,
 #                       "Dolby Vision, HDR10", or "No (SDR)"
+#   9. Subtitles        English subtitles only, e.g.
+#                       "Yes, 2 English tracks: SRT, PGS (forced)".
+#                       Only printed when the file has English subtitles.
+#  10. Chapters         e.g. "Yes, 12 chapters". Only printed when the file
+#                       has chapter marks.
+#   Lines 9 and 10 are optional, so a file has 8, 9 or 10 lines. When only
+#   one of them is present it comes 9th; the "Subtitles:"/"Chapters:" label,
+#   or in -p output the words "English" or "chapters", tell them apart.
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -152,6 +160,26 @@ IFS='|' read -r g_dur g_br g_size < <(mi 'General;%Duration%|%OverallBitRate%|%F
 # file gives an empty array instead of one empty "track".
 mapfile -t audio < <(mi 'Audio;%Format%|%Format_Profile%|%Format_Commercial_IfAny%|%BitRate%|%BitRate_Nominal%|%Default%\n' | sed '/^$/d')
 
+# Every subtitle track, one line each. mediainfo calls subtitles "Text"
+# tracks; this covers subtitle streams stored in the file (SRT, ASS, PGS,
+# VobSub, MP4 Timed Text, ...) and closed captions carried inside the video
+# stream (EIA-608/708), which mediainfo also lists as Text. Separate .srt
+# files next to the video are not part of the file and are not counted.
+# Language is the track's language code ("en", "en-US"), used to pick out
+# English tracks; Language/String is its name ("English"), kept as a
+# fallback in case the code is in an unusual form. Forced is Yes for tracks
+# meant to be shown even when subtitles are off (e.g. for foreign-language
+# dialogue).
+mapfile -t subs < <(mi 'Text;%Format%|%Language%|%Language/String%|%Forced%\n' | sed '/^$/d')
+
+# Chapter marks. mediainfo puts chapters in a "Menu" section, with each
+# chapter as one entry; Chapters_Pos_Begin and Chapters_Pos_End are the
+# positions of the first entry and one past the last, so End - Begin is the
+# number of chapters. Only the first Menu is read (head -n1) because MP4
+# files often store the same chapters twice (a QuickTime chapter track and a
+# Nero "chpl" list), which mediainfo reports as two Menus.
+IFS='|' read -r ch_begin ch_end < <(mi 'Menu;%Chapters_Pos_Begin%|%Chapters_Pos_End%\n' | head -n1) || true
+
 if [[ -z ${v_fmt:-} && ${#audio[@]} -eq 0 ]]; then
     echo "error: '$file' has no audio or video tracks mediainfo recognises" >&2
     exit 1
@@ -270,6 +298,78 @@ hdr_name() {
         out+=", $k"
     done
     echo "$out"
+}
+
+# subtitle_format FORMAT
+# Map mediainfo's subtitle format name to the name people know it by.
+subtitle_format() {
+    case $1 in
+        UTF-8)            echo "SRT" ;;           # plain text subtitles in MKV (S_TEXT/UTF8) are SubRip
+        "Timed Text")     echo "MP4 Timed Text" ;;
+        EIA-608|EIA-708)  echo "${1/EIA/CEA} captions" ;;   # the standards are now published as CEA-608/708
+        *)                echo "${1:-unknown format}" ;;      # ASS, PGS, VobSub, DVB Subtitle, ...
+    esac
+}
+
+# is_english CODE NAME
+# Succeed if a track's language is English. mediainfo gives the code as
+# "en", or with a region as "en-US" / "en-GB"; some files use the 3-letter
+# code "eng". The ${,,} lower-casing makes "EN" match too. The name
+# ("English") is checked as well, in case only that is set.
+is_english() {
+    local code=${1,,} name=${2,,}
+    [[ $code == en || $code == en-* || $code == eng || $name == english* ]]
+}
+
+# subtitles_summary
+# Describe the English subtitle tracks in $subs, e.g.
+# "Yes, 2 English tracks: SRT, PGS (forced)", or print nothing if there are
+# none, so the Subtitles line is left out.
+# Only English tracks are counted. Tracks in other languages, and tracks with
+# no language tag (whose language can't be known), are ignored.
+# Each track is shown by its format, with "(forced)" for forced tracks.
+# The format answers the question people usually have next: are they text
+# (SRT, ASS, Timed Text, which can be restyled and searched) or images
+# (PGS, VobSub).
+subtitles_summary() {
+    local n=0 list="" t fmt code name forced desc
+    for t in ${subs[@]+"${subs[@]}"}; do
+        IFS='|' read -r fmt code name forced <<< "$t"
+        if ! is_english "$code" "$name"; then
+            continue
+        fi
+        desc=$(subtitle_format "$fmt")
+        if [[ $forced == Yes ]]; then
+            desc+=" (forced)"
+        fi
+        list+="${list:+, }$desc"    # ${list:+, } adds ", " before every item but the first
+        n=$(( n + 1 ))
+    done
+    if (( n == 0 )); then
+        return    # no English subtitles: print nothing, and the line is left out
+    fi
+    local word=tracks
+    if (( n == 1 )); then
+        word=track
+    fi
+    echo "Yes, $n English $word: $list"
+}
+
+# chapters_summary BEGIN END
+# Print e.g. "Yes, 12 chapters", or nothing when the file has no chapters
+# (or mediainfo gave values that aren't numbers), so the line is left out.
+chapters_summary() {
+    local b=${1:-} e=${2:-}
+    [[ $b =~ ^[0-9]+$ && $e =~ ^[0-9]+$ ]] || return 0
+    local n=$(( e - b ))
+    if (( n <= 0 )); then
+        return 0
+    fi
+    if (( n == 1 )); then
+        echo "Yes, 1 chapter"
+    else
+        echo "Yes, $n chapters"
+    fi
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -453,6 +553,8 @@ fi
 
 out_dur=$(duration "${g_dur:-}")
 out_size=$(filesize "${g_size:-}")
+out_subs=$(subtitles_summary)
+out_chapters=$(chapters_summary "${ch_begin:-}" "${ch_end:-}")
 
 # ----------------------------------------------------------------------------
 # Print
@@ -463,6 +565,20 @@ out_size=$(filesize "${g_size:-}")
 # read `-p` output by line number keep working.
 labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
 values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
+# The Subtitles line is added only when the file has English subtitles, and
+# the Chapters line below only when it has chapters. Both come after the
+# fixed lines, so leaving them out doesn't move lines 1-8. When only one is
+# present it is the 9th line; a script reading `-p` output can tell which by
+# the words "English" or "chapters" in the value.
+if [[ -n $out_subs ]]; then
+    labels+=("Subtitles")
+    values+=("$out_subs")
+fi
+# Likewise the Chapters line, only when the file has chapter marks.
+if [[ -n $out_chapters ]]; then
+    labels+=("Chapters")
+    values+=("$out_chapters")
+fi
 for i in "${!values[@]}"; do
     if (( plain )); then
         echo "${values[i]}"

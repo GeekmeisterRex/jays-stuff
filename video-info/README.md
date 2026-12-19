@@ -29,10 +29,12 @@ Audio bitrate: 130 kb/s
 Duration:      0:00:05
 File size:     2.5 MiB
 HDR:           No (SDR)
+Subtitles:     Yes, 2 English tracks: SRT, PGS (forced)
+Chapters:      Yes, 12 chapters
 ```
 
 The lines always appear in this order: video codec, audio codec, resolution,
-video bitrate, audio bitrate, duration, file size, and HDR.
+video bitrate, audio bitrate, duration, file size, and HDR, followed by English subtitles and chapters when the file has them.
 
 ## Output
 
@@ -46,6 +48,8 @@ video bitrate, audio bitrate, duration, file size, and HDR.
 | 6 | Duration (H:MM:SS) | `1:42:07` |
 | 7 | File size | `1.4 GiB` |
 | 8 | HDR | `HDR10`, `HDR10+`, `Dolby Vision, HDR10`, `HLG`, `No (SDR)` |
+| 9 | English subtitles (only when present) | `Yes, 1 English track: SRT`, `Yes, 2 English tracks: SRT, PGS (forced)` |
+| 10 | Chapters (only when present) | `Yes, 12 chapters` |
 
 ## How it works
 
@@ -56,6 +60,8 @@ converts those raw values into common names using small helper functions:
 - `video_name` and `audio_name` map mediainfo format names to common names.
 - `mpeg4_flavour` finds a DivX or Xvid hint for MPEG-4 Part 2 video.
 - `hdr_name` works out which kind of HDR the video uses, if any.
+- `chapters_summary` counts the chapter marks.
+- `subtitles_summary`, `is_english` and `subtitle_format` describe the English subtitle tracks.
 - `resolution_name` turns a width and height into 4K, 1080p, 720p, and so on.
 - `bitrate`, `duration` and `filesize` format numbers for people to read.
 
@@ -81,6 +87,23 @@ line number keep working.
   from their dynamic metadata. Dolby Vision with a fallback layer is shown as,
   for example, `Dolby Vision, HDR10`. `HDR (PQ)` means PQ video with no HDR10
   metadata, and `No (SDR)` means standard dynamic range.
+- The subtitles line reports English subtitles only. It appears only when
+  the file has at least one English subtitle track. Like the chapters line,
+  it comes after the eight fixed lines, so those always keep their positions.
+- The chapters line appears only when the file has chapter marks. It shows
+  how many there are. MP4 files often store their chapters twice, and they
+  are counted once.
+- Lines 9 and 10 are both optional, so a file gives 8, 9 or 10 lines. If
+  only one of them is present, it is the 9th line. The label (`Subtitles:` or
+  `Chapters:`) tells them apart. In `-p` output, the word `English` or
+  `chapters` in the value does.
+- A track counts as English when its language tag is `en`, `en-US`,
+  `en-GB` (or another `en-` region), `eng`, or names English. Tracks in
+  other languages are ignored, and so are tracks with no language tag,
+  because their language can't be known. Each English track is listed by
+  format, with `(forced)` for forced tracks. Closed captions carried in the
+  video stream (CEA-608/708) count when they are tagged English. Separate
+  `.srt` files next to the video are not counted.
 - The audio lines describe the audio track marked as default. If no track is
   marked, they describe the first audio track.
 - `none` means the file has no track of that kind. `unknown` means mediainfo
