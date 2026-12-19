@@ -60,6 +60,12 @@
 #     become part of the path for a program reading the output, so piped
 #     output is plain paths with no headings, for example:
 #       find-hevc.sh -r -0 | xargs -0 du -ch
+#     -c is there for the cases where colour is wanted anyway, such as
+#     paging with `less -R`. The colour rules are the same in scan-videos.sh.
+#   - Exit codes follow grep (0 found, 1 none, 2 trouble) because the script
+#     is a search, so `if find-hevc.sh >/dev/null; then ...` reads naturally.
+#     This differs from scan-videos.sh, which is a report and exits 1 for
+#     any problem.
 
 # Stop on errors (-e), on unset variables (-u), and when any command in a
 # pipeline fails (-o pipefail). Places where a failure is expected are
@@ -81,7 +87,9 @@ usage() {
 
 # The leading ":" in ":r0ch" makes getopts report unknown options quietly, so
 # we can show our own usage message. The output separator is kept in a
-# variable so the printing code is the same for both modes.
+# variable so the printing code is the same for both modes. It holds the
+# two characters backslash-n or backslash-0, which printf turns into a
+# newline or a NUL byte when it is part of printf's format (see below).
 recursive=0
 sep='\n'
 force_colour=0
@@ -177,11 +185,18 @@ for f in ${found[@]+"${found[@]}"}; do
         continue
     fi
 
-    # Ask mediainfo for the format of each video track and keep the first.
-    # mediainfo reports H.265 as "HEVC". A file mediainfo can't read gives no
-    # output, so it is simply not listed; `|| true` stops `set -e` from
-    # ending the scan if mediainfo fails on a damaged file. Paths start with
-    # "./", so a name beginning with "-" can't be taken as an option.
+    # Ask mediainfo for the format of each video track and keep the first
+    # (head -n1), as codecs.sh does; a file with several video tracks is
+    # judged by its main one. mediainfo reports H.265 as exactly "HEVC", so
+    # an exact match is used; the profile (Main, Main 10, ...) is a separate
+    # field and doesn't affect it. Only one field is asked for, which keeps
+    # this to a single quick mediainfo call per file.
+    # A file mediainfo can't read gives no output, so it is simply not
+    # listed. 2>/dev/null hides mediainfo's own messages about such files,
+    # because this script's output is meant to be only paths; `|| true`
+    # stops `set -e` from ending the scan if mediainfo fails on a damaged
+    # file. Paths start with "./", so a name beginning with "-" can't be
+    # taken as an option.
     fmt=$(mediainfo --Inform='Video;%Format%\n' -- "$f" 2>/dev/null | head -n1) || true
     if [[ $fmt != HEVC ]]; then
         continue
@@ -193,8 +208,10 @@ for f in ${found[@]+"${found[@]}"}; do
     # Then split it at the last "/": ${path%/*} is the folder and ${path##*/}
     # the file name, which is wrapped in the colour codes (empty when colour
     # is off, so the path is printed unchanged).
-    # printf '%s' prints each part exactly as it is, and $sep adds a newline,
-    # or a NUL byte with -0.
+    # The parts are passed as %s arguments, so printf prints them exactly as
+    # they are (a "%" or "\" in a file name is not treated specially). Only
+    # $sep is part of the format, so that printf turns it into a newline, or
+    # a NUL byte with -0.
     path=${PWD%/}/${f#./}
     printf "%s/%s%s%s$sep" "${path%/*}" "$light_cyan" "${path##*/}" "$reset"
     matches=$(( matches + 1 ))

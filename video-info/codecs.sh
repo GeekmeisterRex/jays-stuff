@@ -53,7 +53,7 @@
 #
 # Requires: bash 4+, mediainfo, awk.
 #
-# How the script is laid out:
+# How the script works:
 #   1. Parse the command line and check the file and mediainfo exist.
 #   2. Ask mediainfo for the raw fields of the video track, the audio
 #      tracks, the subtitle tracks, the chapters and the file as a whole.

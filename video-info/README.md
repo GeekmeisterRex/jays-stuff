@@ -1,15 +1,25 @@
 # video-info
 
-`codecs.sh` prints a short summary of a video file. It uses
-[mediainfo](https://mediaarea.net/en/MediaInfo) to read the file.
+Three small scripts for looking at video files. All of them use
+[mediainfo](https://mediaarea.net/en/MediaInfo) to read the files.
+
+- `codecs.sh` prints a short summary of one video file (described first
+  below).
+- `scan-videos.sh` runs `codecs.sh` on every video in the current folder.
+- `find-hevc.sh` lists the full paths of the H.265 (HEVC) videos in the
+  current folder.
 
 ## Install
 
 ```sh
 sudo apt install mediainfo        # Debian/Ubuntu
 sudo dnf install mediainfo        # Fedora
-chmod +x codecs.sh
+chmod +x codecs.sh scan-videos.sh find-hevc.sh
 ```
+
+`codecs.sh` needs bash 4 or newer, and `scan-videos.sh` and `find-hevc.sh`
+need bash 4.4 or newer. Current Linux distributions have these. macOS ships
+bash 3.2, so install a newer bash there with Homebrew (`brew install bash`).
 
 ## Usage
 
@@ -126,6 +136,7 @@ cd ~/Videos
 /path/to/video-info/scan-videos.sh       # videos in this folder
 /path/to/video-info/scan-videos.sh -r    # include subfolders
 /path/to/video-info/scan-videos.sh -p    # pass -p to codecs.sh (values only)
+/path/to/video-info/scan-videos.sh -c | less -R   # keep the colours when paging
 ```
 
 - A file counts as a video by its extension (`mp4`, `mkv`, `avi`, `mov`,
@@ -138,6 +149,8 @@ cd ~/Videos
   bash quoting, for example `$'new\nline.mkv'`, so that it stays on one line.
 - The colours are used only when the output goes to a terminal, so they
   don't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
+  Add `-c` (or set `CLICOLOR_FORCE=1`) to keep the colours when piping, for
+  example into `less -R`. `find-hevc.sh` follows the same colour rules.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
   found, or when `-r` meets a folder it can't read. In that case `find`
@@ -169,9 +182,12 @@ cd ~/Videos
   codes, so it can be passed straight to other commands. Setting `NO_COLOR`
   turns the colour off. If you see no colour, for example when piping into
   `less -R` or running it somewhere that isn't detected as a terminal, add
-  `-c` to force it (`CLICOLOR_FORCE=1` does the same). Use `-0` to separate paths with NUL bytes when names
-  might contain newlines.
+  `-c` to force it (`CLICOLOR_FORCE=1` does the same).
+- Use `-0` to separate paths with NUL bytes when names might contain
+  newlines. `-0` output is never coloured.
 - Exit codes work like `grep`: `0` means HEVC files were found, `1` means
   none were found, `2` means bad usage or a folder that couldn't be read,
-  and `3` means mediainfo is missing. It needs bash 4.4 or newer.
+  and `3` means mediainfo is missing. They differ from `scan-videos.sh`
+  because this script is a search, so `if find-hevc.sh >/dev/null; then`
+  works as you'd expect. It needs bash 4.4 or newer.
 
