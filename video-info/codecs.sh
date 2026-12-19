@@ -27,9 +27,10 @@
 #   7. File size        e.g. 1.4 GiB, 589 KiB
 #   8. HDR              e.g. HDR10, HDR10+, Dolby Vision, HLG,
 #                       "Dolby Vision, HDR10", or "No (SDR)"
-#   9. Subtitles        e.g. "Yes, 2 tracks: English (SRT), French (SRT, forced)"
-#                       Only printed when the file has subtitles, so a file
-#                       without them gives 8 lines.
+#   9. Subtitles        English subtitles only, e.g.
+#                       "Yes, 2 English tracks: SRT, PGS (forced)".
+#                       Only printed when the file has English subtitles, so
+#                       a file without them gives 8 lines.
 #
 # Only the first video track is reported. For audio, the track flagged as
 # "default" is reported, or the first audio track if none is flagged.
@@ -160,10 +161,12 @@ mapfile -t audio < <(mi 'Audio;%Format%|%Format_Profile%|%Format_Commercial_IfAn
 # VobSub, MP4 Timed Text, ...) and closed captions carried inside the video
 # stream (EIA-608/708), which mediainfo also lists as Text. Separate .srt
 # files next to the video are not part of the file and are not counted.
-# Language/String is the language's name ("English"), which reads better
-# than the code ("en"); Forced is Yes for tracks meant to be shown even when
-# subtitles are off (e.g. for foreign-language dialogue).
-mapfile -t subs < <(mi 'Text;%Format%|%Language/String%|%Forced%\n' | sed '/^$/d')
+# Language is the track's language code ("en", "en-US"), used to pick out
+# English tracks; Language/String is its name ("English"), kept as a
+# fallback in case the code is in an unusual form. Forced is Yes for tracks
+# meant to be shown even when subtitles are off (e.g. for foreign-language
+# dialogue).
+mapfile -t subs < <(mi 'Text;%Format%|%Language%|%Language/String%|%Forced%\n' | sed '/^$/d')
 
 if [[ -z ${v_fmt:-} && ${#audio[@]} -eq 0 ]]; then
     echo "error: '$file' has no audio or video tracks mediainfo recognises" >&2
@@ -296,37 +299,48 @@ subtitle_format() {
     esac
 }
 
+# is_english CODE NAME
+# Succeed if a track's language is English. mediainfo gives the code as
+# "en", or with a region as "en-US" / "en-GB"; some files use the 3-letter
+# code "eng". The ${,,} lower-casing makes "EN" match too. The name
+# ("English") is checked as well, in case only that is set.
+is_english() {
+    local code=${1,,} name=${2,,}
+    [[ $code == en || $code == en-* || $code == eng || $name == english* ]]
+}
+
 # subtitles_summary
-# Describe the subtitle tracks in $subs, e.g.
-# "Yes, 2 tracks: English (SRT), French (SRT, forced)", or print nothing if
-# there are none.
-# Each track is named by language, with its format and a "forced" note in
-# brackets; a track with no language tag is shown by its format alone.
-# Listing the tracks, rather than only "Yes", answers the question people
-# usually have next: which languages are there, and are they text (which
-# can be restyled and searched) or images such as PGS and VobSub.
+# Describe the English subtitle tracks in $subs, e.g.
+# "Yes, 2 English tracks: SRT, PGS (forced)", or print nothing if there are
+# none, so the Subtitles line is left out.
+# Only English tracks are counted. Tracks in other languages, and tracks with
+# no language tag (whose language can't be known), are ignored.
+# Each track is shown by its format, with "(forced)" for forced tracks.
+# The format answers the question people usually have next: are they text
+# (SRT, ASS, Timed Text, which can be restyled and searched) or images
+# (PGS, VobSub).
 subtitles_summary() {
-    local n=${#subs[@]}
-    if (( n == 0 )); then
-        return    # no subtitles: print nothing, and the line is left out
-    fi
-    local list="" t fmt lang forced desc
-    for t in "${subs[@]}"; do
-        IFS='|' read -r fmt lang forced <<< "$t"
+    local n=0 list="" t fmt code name forced desc
+    for t in ${subs[@]+"${subs[@]}"}; do
+        IFS='|' read -r fmt code name forced <<< "$t"
+        if ! is_english "$code" "$name"; then
+            continue
+        fi
         desc=$(subtitle_format "$fmt")
         if [[ $forced == Yes ]]; then
-            desc+=", forced"
-        fi
-        if [[ -n $lang ]]; then
-            desc="$lang ($desc)"
+            desc+=" (forced)"
         fi
         list+="${list:+, }$desc"    # ${list:+, } adds ", " before every item but the first
+        n=$(( n + 1 ))
     done
+    if (( n == 0 )); then
+        return    # no English subtitles: print nothing, and the line is left out
+    fi
     local word=tracks
     if (( n == 1 )); then
         word=track
     fi
-    echo "Yes, $n $word: $list"
+    echo "Yes, $n English $word: $list"
 }
 
 # resolution_name WIDTH HEIGHT SCAN_TYPE
@@ -521,7 +535,7 @@ out_subs=$(subtitles_summary)
 # read `-p` output by line number keep working.
 labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate" "Duration" "File size" "HDR")
 values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
-# The Subtitles line is added only when the file has subtitles. It is the last
+# The Subtitles line is added only when the file has English subtitles. It is the last
 # line, so leaving it out doesn't move any of the lines above; a script that
 # reads `-p` output can treat a missing 9th line as "no subtitles".
 if [[ -n $out_subs ]]; then
