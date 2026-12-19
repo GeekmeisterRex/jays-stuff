@@ -220,6 +220,7 @@ cd ~/Videos
   in the other scripts.
 - The colour rules and the `-0` and `-c` options are the same as for
   `find-hevc.sh`.
-- Exit codes work like `grep`: `0` means low-resolution files were found,
-  `1` means none were found, `2` means bad usage or a folder that couldn't
-  be read, and `3` means mediainfo is missing. It needs bash 4.4 or newer.
+- Exit codes work like `grep`, the same as `find-hevc.sh`: `0` means
+  low-resolution files were found, `1` means none were found, `2` means bad
+  usage or a folder that couldn't be read, and `3` means mediainfo is
+  missing. It needs bash 4.4 or newer.

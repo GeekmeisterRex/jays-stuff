@@ -126,7 +126,8 @@ codecs=$script_dir/codecs.sh
 # TERM=dumb marks a terminal that can't show colour (some editor panes).
 # -c, CLICOLOR_FORCE or FORCE_COLOR (set and not "0") force colour on, for
 # output that goes through a pipe to something that shows colour, such as
-# `less -R`. The order of the checks is the same as in find-hevc.sh.
+# `less -R`. The order of the checks is the same as in find-hevc.sh and
+# find-low-resolution.sh.
 use_colour=0
 if (( force_colour )) || [[ ${CLICOLOR_FORCE:-0} != 0 || ${FORCE_COLOR:-0} != 0 ]]; then
     use_colour=1

@@ -73,9 +73,8 @@
 #     find-hevc.sh and scan-videos.sh.
 #   - Exit codes follow grep (0 found, 1 none, 2 trouble) because the script
 #     is a search, so `if find-low-resolution.sh >/dev/null; then ...` reads
-#     naturally. They match find-hevc.sh.
-#     This differs from scan-videos.sh, which is a report and exits 1 for
-#     any problem.
+#     naturally. They match find-hevc.sh, and differ from scan-videos.sh,
+#     which is a report and exits 1 for any problem.
 
 # Stop on errors (-e), on unset variables (-u), and when any command in a
 # pipeline fails (-o pipefail). Places where a failure is expected are
@@ -168,7 +167,8 @@ if (( recursive )); then
     depth=()
 fi
 
-# The same approach as scan-videos.sh (see the comments there for more):
+# The same approach as scan-videos.sh and find-hevc.sh (see the comments in
+# scan-videos.sh for more):
 # -print0 / sort -z / mapfile -d '' keep names with spaces or newlines
 # intact; "-type f -o -type l" includes symbolic links, and links that don't
 # lead to a regular file are dropped below. ${depth[@]+"${depth[@]}"}
@@ -203,13 +203,19 @@ for f in ${found[@]+"${found[@]}"}; do
     # A file mediainfo can't read, or one with no video track, gives no
     # output, so it is simply not listed. 2>/dev/null hides mediainfo's own
     # messages about such files, because this script's output is meant to be
-    # only paths; `|| true`
-    # stops `set -e` from ending the scan if mediainfo fails on a damaged
-    # file. Paths start with "./", so a name beginning with "-" can't be
-    # taken as an option.
+    # only paths; `|| true` stops `set -e` from ending the scan if mediainfo
+    # fails on a damaged file. Paths start with "./", so a name beginning
+    # with "-" can't be taken as an option.
+    # The template asks for "width|height" on one line, e.g. "1280|720",
+    # with "|" between the two numbers as in codecs.sh.
     size=$(mediainfo --Inform='Video;%Width%|%Height%\n' -- "$f" 2>/dev/null | head -n1) || true
-    w=${size%%|*}    # text before the "|"
-    h=${size##*|}    # text after the "|"
+    # Split "width|height" with parameter expansion rather than `read` or
+    # `cut`, which avoids starting another process for every file:
+    # ${size%%|*} removes the first "|" and everything after it, leaving the
+    # width; ${size##*|} removes everything up to the last "|", leaving the
+    # height. With no output both are empty, and the check below skips them.
+    w=${size%%|*}
+    h=${size##*|}
 
     # Skip the file unless both values are whole numbers: an empty or odd
     # value means the size is unknown, and an unknown size shouldn't be
@@ -222,6 +228,10 @@ for f in ${found[@]+"${found[@]}"}; do
     # Below 720p means codecs.sh would NOT call it 720p or higher. codecs.sh
     # calls a video 720p when it is at least 1200 pixels wide or at least
     # 720 high, so below 720p is narrower than 1200 and shorter than 720.
+    # 1200 rather than 1280 lets slightly cropped 720p video (e.g. 1248 wide)
+    # still count as 720p. The sizes are the stored frame size; a phone video
+    # recorded upright is stored as e.g. 1920x1080 with a "rotate" flag, so
+    # it is judged by that size, just as codecs.sh reports it.
     # Keep these numbers in step with resolution_name in codecs.sh.
     if (( w >= 1200 || h >= 720 )); then
         continue

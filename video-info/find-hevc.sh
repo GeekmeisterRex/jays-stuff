@@ -65,8 +65,8 @@
 #     and find-low-resolution.sh.
 #   - Exit codes follow grep (0 found, 1 none, 2 trouble) because the script
 #     is a search, so `if find-hevc.sh >/dev/null; then ...` reads naturally.
-#     This differs from scan-videos.sh, which is a report and exits 1 for
-#     any problem.
+#     They match find-low-resolution.sh, and differ from scan-videos.sh,
+#     which is a report and exits 1 for any problem.
 
 # Stop on errors (-e), on unset variables (-u), and when any command in a
 # pipeline fails (-o pipefail). Places where a failure is expected are
