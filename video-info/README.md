@@ -108,7 +108,7 @@ cd ~/Videos
 - Keep `scan-videos.sh` in the same folder as `codecs.sh`. It looks for
   `codecs.sh` there.
 - The colours are used only when the output goes to a terminal, so they
-  doesn't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
+  don't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
   found. It needs bash 4.4 or newer.
