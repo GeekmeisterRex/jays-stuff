@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# codecs.sh - summarise a video file's codecs, resolution, bitrates, length
-#             and size.
+# codecs.sh - summarise a video file's codecs, resolution, bitrates, length,
+#             size and HDR type, plus its English subtitles and chapters
+#             when it has them.
 #
 # Uses mediainfo (https://mediaarea.net/en/MediaInfo) as the backend: the
 # script only asks mediainfo for raw fields and turns them into the names
@@ -16,7 +17,8 @@
 #        Handy when another script reads the output line by line.
 #   -h   Show usage.
 #
-# Output, one item per line, always in this order:
+# Output, one item per line, always in this order (lines 9 and 10 only when
+# they apply):
 #   1. Video codec      e.g. H.264, H.265 (HEVC), VP9, AV1, MPEG-2,
 #                       MPEG-4 Part 2 (DivX)
 #   2. Audio codec      e.g. AAC, Dolby Digital (AC-3), MP3, Opus
@@ -54,11 +56,13 @@
 # How the script is laid out:
 #   1. Parse the command line and check the file and mediainfo exist.
 #   2. Ask mediainfo for the raw fields of the video track, the audio
-#      tracks and the file as a whole.
+#      tracks, the subtitle tracks, the chapters and the file as a whole.
 #   3. Helper functions turn those raw values into common names
-#      (codec names, resolution names, bitrates, duration, file size).
+#      (codec names, HDR type, subtitle and chapter summaries, resolution
+#      names, bitrates, duration, file size).
 #   4. Pick the default audio track.
-#   5. Build each output value, then print them in a fixed order.
+#   5. Build each output value, then print them in a fixed order, adding
+#      the subtitles and chapters lines only when they apply.
 #
 # Design choices, in short:
 #   - mediainfo, not ffprobe: mediainfo is a small package that only reads
@@ -73,8 +77,10 @@
 #   - Plain bash plus awk: bash only does whole-number maths, so awk (found
 #     on every Unix-like system) is used where a decimal result is needed.
 #   - A fixed output order with an optional plain mode (-p), so other scripts
-#     can read the result line by line; new lines are only ever added at the
-#     end.
+#     can read the result line by line. Lines 1-8 are always present and
+#     always in the same place; new lines are only ever added after them.
+#     Lines that only sometimes apply (subtitles, chapters) are left out
+#     rather than printed as "No", so they come last.
 
 # Stop on errors (-e), on use of unset variables (-u), and when any command
 # in a pipeline fails (-o pipefail), rather than printing wrong output.
@@ -109,9 +115,10 @@ command -v mediainfo >/dev/null || { echo "error: mediainfo is not installed" >&
 # mi TEMPLATE
 # Run mediainfo with an --Inform template, which prints only the fields we
 # name. A template looks like "Section;%Field1%|%Field2%\n": the section is
-# General, Video or Audio, and the template is repeated for every track in
-# that section. We separate fields with "|" and end each track with a newline
-# so every track becomes one line that `read` can split.
+# General, Video, Audio, Text (subtitles) or Menu (chapters), and the
+# template is repeated for every track in that section. We separate fields
+# with "|" and end each track with a newline so every track becomes one line
+# that `read` can split.
 # "|" is used as the separator because it doesn't appear in the values we
 # ask for, while spaces, commas and slashes do (e.g. "Dolby Vision / SMPTE
 # ST 2086"). An empty field stays empty between two "|", so the fields
@@ -421,7 +428,8 @@ first_number() {
 # sometimes returns decimals, and for some formats (e.g. DTS-HD MA) two values
 # such as "1509000 / 1509000"; first_number keeps only the whole part of the
 # first value.
-# This and the formatters below print "unknown" for an empty or non-numeric value.
+# This and the formatters below print "unknown" for an empty or non-numeric
+# value.
 # Decimal units (1 Mb/s = 1,000,000 bits/s) are used because that is how
 # bitrates are quoted everywhere, unlike file sizes (see filesize below).
 # Below 1 Mb/s bash's whole-number maths is enough; above it awk gives the
@@ -430,7 +438,8 @@ bitrate() {
     local bps
     bps=$(first_number "$1")
     [[ $bps =~ ^[0-9]+$ ]] || { echo "unknown"; return; }
-    if (( bps >= 1000000 )); then
+    # 999,500 b/s and up would round to "1000 kb/s", so show those as Mb/s.
+    if (( bps >= 999500 )); then
         awk -v b="$bps" 'BEGIN { printf "%.1f Mb/s\n", b / 1000000 }'
     else
         echo "$(( (bps + 500) / 1000 )) kb/s"    # +500 rounds to the nearest kb/s
@@ -448,9 +457,10 @@ filesize() {
     awk -v b="$bytes" 'BEGIN {
         split("bytes KiB MiB GiB TiB", unit, " ")    # unit[1]="bytes" ... unit[5]="TiB"
         i = 1
-        # Divide by 1024 and step up a unit until the number is below 1024
-        # (or we run out of units).
-        while (b >= 1024 && i < 5) { b /= 1024; i++ }
+        # Divide by 1024 and step up a unit until the number, as it will be
+        # printed (rounded), is below 1024, or we run out of units. Checking
+        # the rounded value avoids results like "1024 KiB" or "1024.0 MiB".
+        while (i < 5 && (i <= 2 ? b + 0.5 >= 1024 : b >= 1023.95)) { b /= 1024; i++ }
         # Whole numbers for bytes and KiB; one decimal place above that.
         if (i <= 2) printf "%d %s\n", b + 0.5, unit[i]
         else        printf "%.1f %s\n", b, unit[i]
@@ -489,7 +499,8 @@ done
 if [[ -z $a_line && ${#audio[@]} -gt 0 ]]; then
     a_line=${audio[0]}
 fi
-# Split the chosen track's line into its fields (all empty if there is no audio).
+# Split the chosen track's line into its fields (all empty if there is no
+# audio).
 # The last field (Default) was only needed above, so "_" skips it.
 IFS='|' read -r a_fmt a_prof a_comm a_br a_br_nom _ <<< "$a_line"
 
@@ -519,7 +530,8 @@ if [[ -n ${v_fmt:-} ]]; then
         # ${audio[@]+"${audio[@]}"} expands to nothing for an empty array;
         # plain "${audio[@]}" fails under `set -u` in bash 4.0-4.3.
         for t in ${audio[@]+"${audio[@]}"}; do
-            # Only the BitRate and BitRate_Nominal fields are needed; "_" skips the rest.
+            # Only the BitRate and BitRate_Nominal fields are needed; "_" skips
+            # the rest.
             IFS='|' read -r _ _ _ b bn _ <<< "$t"
             b=$(first_number "${b:-$bn}")
             if [[ -z $b ]]; then
@@ -566,9 +578,9 @@ labels=("Video codec" "Audio codec" "Resolution" "Video bitrate" "Audio bitrate"
 values=("$out_vcodec" "$out_acodec" "$out_res" "$out_vbr" "$out_abr" "$out_dur" "$out_size" "$out_hdr")
 # The Subtitles line is added only when the file has English subtitles, and
 # the Chapters line below only when it has more than one chapter. Both come
-# after the fixed lines, so leaving them out doesn't move lines 1-8. When only one is
-# present it is the 9th line; a script reading `-p` output can tell which by
-# the words "English" or "chapters" in the value.
+# after the fixed lines, so leaving them out doesn't move lines 1-8. When
+# only one is present it is the 9th line; a script reading `-p` output can
+# tell which by the words "English" or "chapters" in the value.
 if [[ -n $out_subs ]]; then
     labels+=("Subtitles")
     values+=("$out_subs")
