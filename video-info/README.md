@@ -1,6 +1,6 @@
 # video-info
 
-Three small scripts for looking at video files. All of them use
+Four small scripts for looking at video files. All of them use
 [mediainfo](https://mediaarea.net/en/MediaInfo) to read the files.
 
 - `codecs.sh` prints a short summary of one video file (described first
@@ -8,17 +8,19 @@ Three small scripts for looking at video files. All of them use
 - `scan-videos.sh` runs `codecs.sh` on every video in the current folder.
 - `find-hevc.sh` lists the full paths of the H.265 (HEVC) videos in the
   current folder.
+- `find-low-resolution.sh` lists the full paths of the videos in the
+  current folder whose resolution is lower than 720p.
 
 ## Install
 
 ```sh
 sudo apt install mediainfo        # Debian/Ubuntu
 sudo dnf install mediainfo        # Fedora
-chmod +x codecs.sh scan-videos.sh find-hevc.sh
+chmod +x codecs.sh scan-videos.sh find-hevc.sh find-low-resolution.sh
 ```
 
-`codecs.sh` needs bash 4 or newer, and `scan-videos.sh` and `find-hevc.sh`
-need bash 4.4 or newer. Current Linux distributions have these. macOS ships
+`codecs.sh` needs bash 4 or newer. `scan-videos.sh`, `find-hevc.sh` and
+`find-low-resolution.sh` need bash 4.4 or newer. Current Linux distributions have these. macOS ships
 bash 3.2, so install a newer bash there with Homebrew (`brew install bash`).
 
 ## Usage
@@ -150,7 +152,8 @@ cd ~/Videos
 - The colours are used only when the output goes to a terminal, so they
   don't add colour codes to files or pipes. Setting `NO_COLOR` turns them off.
   Add `-c` (or set `CLICOLOR_FORCE=1`) to keep the colours when piping, for
-  example into `less -R`. `find-hevc.sh` follows the same colour rules.
+  example into `less -R`. `find-hevc.sh` and `find-low-resolution.sh`
+  follow the same colour rules.
 - If `codecs.sh` fails on a file, the scan carries on with the other files
   and exits with `1` at the end. It also exits with `1` when no videos are
   found, or when `-r` meets a folder it can't read. In that case `find`
@@ -191,3 +194,32 @@ cd ~/Videos
   because this script is a search, so `if find-hevc.sh >/dev/null; then`
   works as you'd expect. It needs bash 4.4 or newer.
 
+## Listing low-resolution files: find-low-resolution.sh
+
+`find-low-resolution.sh` lists the video files in the current directory
+whose resolution is lower than 720p. It prints only their full paths, one
+per line, with the file name part shown in light cyan. It works the same way
+as `find-hevc.sh` and takes the same options.
+
+```sh
+cd ~/Videos
+/path/to/video-info/find-low-resolution.sh          # this folder
+/path/to/video-info/find-low-resolution.sh -r       # include subfolders
+/path/to/video-info/find-low-resolution.sh -c | less -R   # keep the colour when paging
+/path/to/video-info/find-low-resolution.sh -r -0 | xargs -0 du -ch   # total size
+```
+
+- "Lower than 720p" means the first video track is narrower than 1200
+  pixels and shorter than 720 pixels. These are the same limits `codecs.sh`
+  uses, so the files listed are exactly the ones `codecs.sh` would call
+  `576p`, `480p`, `360p` and so on. Widescreen HD that has been cropped,
+  such as 1280x534, counts as 720p and is not listed.
+- Files whose size mediainfo can't read, and audio-only files, are not
+  listed.
+- Video files are found by extension, and symbolic links are included, as
+  in the other scripts.
+- The colour rules and the `-0` and `-c` options are the same as for
+  `find-hevc.sh`.
+- Exit codes work like `grep`: `0` means low-resolution files were found,
+  `1` means none were found, `2` means bad usage or a folder that couldn't
+  be read, and `3` means mediainfo is missing. It needs bash 4.4 or newer.

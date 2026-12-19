@@ -387,6 +387,8 @@ chapters_summary() {
 # threshold only has to say "at least this big". The width thresholds sit a
 # little below the standard widths (e.g. 1800 for 1920) so that slightly
 # cropped video still gets the expected name.
+# find-low-resolution.sh uses the 720p limits (1200 wide or 720 high), so
+# keep the two in step.
 resolution_name() {
     local w=${1:-0} h=${2:-0} label
     if   (( w >= 7000 || h >= 4320 )); then label="8K"

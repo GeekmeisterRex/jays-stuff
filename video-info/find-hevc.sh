@@ -61,7 +61,8 @@
 #     output is plain paths with no headings, for example:
 #       find-hevc.sh -r -0 | xargs -0 du -ch
 #     -c is there for the cases where colour is wanted anyway, such as
-#     paging with `less -R`. The colour rules are the same in scan-videos.sh.
+#     paging with `less -R`. The colour rules are the same in scan-videos.sh
+#     and find-low-resolution.sh.
 #   - Exit codes follow grep (0 found, 1 none, 2 trouble) because the script
 #     is a search, so `if find-hevc.sh >/dev/null; then ...` reads naturally.
 #     This differs from scan-videos.sh, which is a report and exits 1 for
@@ -73,7 +74,8 @@
 set -euo pipefail
 
 # Extensions that count as video files, lower case; keep in step with
-# scan-videos.sh. `find -iname` matches them in any letter case.
+# scan-videos.sh and find-low-resolution.sh. `find -iname` matches them in
+# any letter case.
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {

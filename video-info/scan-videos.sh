@@ -26,7 +26,8 @@
 # Colours are used only when output goes to a terminal, so the
 # colour codes don't end up in files or pipes. Use -c to get colour anyway.
 # Set NO_COLOR to turn the colour off (https://no-color.org); TERM=dumb also
-# turns it off. These rules are the same in find-hevc.sh.
+# turns it off. These rules are the same in find-hevc.sh and
+# find-low-resolution.sh.
 #
 # codecs.sh is looked up in the same directory as this script, so the two
 # files must be kept together.
@@ -66,8 +67,8 @@
 set -euo pipefail
 
 # Extensions that count as video files, lower case; keep in step with
-# find-hevc.sh. `find -iname` matches them in any letter case, so ".MKV" and
-# ".Mp4" count too.
+# find-hevc.sh and find-low-resolution.sh. `find -iname` matches them in
+# any letter case, so ".MKV" and ".Mp4" count too.
 VIDEO_EXTS=(mp4 m4v mkv webm avi mov wmv flv mpg mpeg m2v ts m2ts mts vob 3gp ogv divx xvid)
 
 usage() {
